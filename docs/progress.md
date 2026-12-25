@@ -25,6 +25,10 @@ Which parts of [spec.md](spec.md) exist, and what comes next. The numbers are th
 
 Also not built: image upload, shared hosting, and renaming a site.
 
+## The pages
+
+The admin pages are React components in the look that [design.md](design.md) describes, and `/kit` shows every part. They were walked through in Chromium at 2048, 1280, 768 and 390 px, in light and dark, with script and without. The buttons were also tried in Firefox and WebKit builds. Safari itself and a screen reader have not been tried.
+
 ## Next
 
 1. Run the install guide on a real server with a real domain, and write down what differed.

@@ -32,7 +32,7 @@ You need a VPS with Docker, a domain, and one wildcard DNS record. [docs/install
 
 ## How it is built
 
-One [Bun](https://bun.sh) process answers three kinds of address: the admin area at `portal.<domain>`, the sites at `<name>.<domain>`, and nothing for everything else. It keeps one SQLite file and one folder of version files that never change. [Caddy](https://caddyserver.com) sits in front and obtains a certificate for each address the first time it is opened. There are no other runtime dependencies.
+One [Bun](https://bun.sh) process answers three kinds of address: the admin area at `portal.<domain>`, the sites at `<name>.<domain>`, and nothing for everything else. It keeps one SQLite file and one folder of version files that never change. [Caddy](https://caddyserver.com) sits in front and obtains a certificate for each address the first time it is opened. The admin pages are React, rendered on the server and made interactive in the browser. React and one font are the only packages it runs on.
 
 Sites are other people's HTML, scripts included, so they are kept away from the admin area: they live on other addresses, never get the sign-in cookie, and the portal refuses any change that does not come from its own pages. [docs/architecture.md](docs/architecture.md) explains this, the data, the permissions and where the guarantees end.
 
@@ -41,10 +41,10 @@ Sites are other people's HTML, scripts included, so they are kept away from the 
 | `src/rules` | The rules that need no state, as functions without side effects: names, titles, uploads, preview links, permissions, hosts, states |
 | `src/admin` | The admin area: the route table, sign-in, and what each form does |
 | `src/sites` | Serving published sites and previews |
-| `src/views` | The pages |
-| `test` | Unit tests, tests through the real server, and the attack inputs |
+| `src/ui` | The pages: a kit of parts, one component per page, and the code that renders and serves them |
+| `test` | Unit tests, tests through the real server, tests of the pages in a simulated browser, and the attack inputs |
 | `deploy` | The Docker setup, the Caddy configuration and the live check |
-| `docs` | The product spec, the architecture, the install guide and the progress |
+| `docs` | The product spec, the architecture, the look, the install guide and the progress |
 
 ## Working on it
 

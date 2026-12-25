@@ -11,6 +11,7 @@ A team uploads one HTML file, previews it, publishes it, and it is live on a sub
 |---|---|
 | [docs/spec.md](docs/spec.md) | The whole product, one agreed name for each thing, and the ready-to-market criteria |
 | [docs/architecture.md](docs/architecture.md) | Addresses, data, permissions, limits, and where the guarantees end |
+| [docs/design.md](docs/design.md) | The look of the pages: colours, type, layout, movement, words |
 | [docs/install.md](docs/install.md) | What a buyer does on their server. Every command in it must work |
 
 ## Ask the owner first
@@ -27,9 +28,12 @@ A team uploads one HTML file, previews it, publishes it, and it is live on a sub
 | `src/rules` | The rules as pure functions: no database, no files, no clock of their own |
 | `src/admin` | `routes.ts` is the one list of admin addresses, each with the permission it needs. The other files do the work of each form |
 | `src/sites` | Serving published sites and previews |
-| `src/views` | The pages, and `html.ts`, which escapes everything put into them |
-| `src/http`, `src/server.ts`, `src/db.ts`, `src/config.ts` | Reading request bodies, the request handler, the database with its migrations, the settings |
+| `src/ui/kit` | The parts every page is made of, and `kit.css`, the one stylesheet |
+| `src/ui/pages`, `src/ui/registry.ts` | One React component per page, and the list that names them |
+| `src/ui/render.tsx`, `src/ui/client.tsx`, `src/ui/assets.ts` | Rendering a page on the server, starting it in the browser, and building and serving the script, the stylesheet and the fonts |
+| `src/http`, `src/server.ts`, `src/db.ts`, `src/config.ts` | Reading request bodies and escaping outside React, the request handler, the database with its migrations, the settings |
 | `test/unit`, `test/http`, `test/attack`, `test/hard` | Rules alone, the real server over HTTP, hostile inputs, and the cases written before the code |
+| `test/ui` | The pages' components in a simulated browser: what script adds |
 | `deploy` | Dockerfile, Compose files, Caddy configuration, and `live-check.sh` |
 
 ## Commands
@@ -53,8 +57,8 @@ You need Bun 1.4 or newer, and Docker for the live check (on Windows: Docker ins
 4. Visitors always get one whole version. Publishing is one transaction that switches which version is the published one, and a version file never changes after it is written.
 5. A change either happens completely or not at all: read the request first, then do everything in one synchronous transaction. Never `await` inside one.
 6. Unknown fails closed and says so: an unknown role may do nothing, an unknown address is a 404, a bad file is refused with a message that says how to fix it.
-7. Words on screen are part of the product. Every message is true on every path that shows it, and everything a person typed is escaped.
-8. No runtime dependencies beyond what Bun ships. A new setting needs someone who has to change it.
+7. Words on screen are part of the product. Every message is true on every path that shows it, and everything a person typed is escaped. In a component a sentence is one string, never text beside a value, because React splits those and a test that looks for the sentence would miss it.
+8. Three runtime dependencies, and no more without asking: React, React DOM and the font. A new setting needs someone who has to change it.
 9. A number in the code is either measured or marked as a judgment in `docs/architecture.md`.
 10. "Done" needs proof: a test that fails without the change, and a real run.
 
@@ -65,7 +69,7 @@ You need Bun 1.4 or newer, and Docker for the live check (on Windows: Docker ins
 3. Database change: add `src/migrations/NNN_name.sql`. Never edit a migration that exists; installs have already run it.
 4. New message: word it so the person knows what to do next. Put it next to the rule that produces it.
 5. Run `bun run check`. For anything `deploy/live-check.sh` covers, run that too.
-6. Look at the pages you changed at 2048, 1280 and 390 px wide, in light and in dark.
+6. Look at the pages you changed at 2048, 1280, 768 and 390 px wide, in light and in dark, and follow [docs/design.md](docs/design.md). A part has no `style` attribute and no inline script: the pages' policy blocks both. A page works without script; test what script adds in `test/ui`.
 7. Update the doc your change made wrong, and `docs/progress.md` when a criterion is met. Write for someone who has only this repository: nothing about your own computer or other projects, and no date on a decision, because Git has it.
 8. Commit. One change per commit. The title is `type: what changed`, such as `feat: let the owner rename a site`. Types: feat, fix, test, docs, refactor, chore.
 

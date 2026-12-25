@@ -19,7 +19,9 @@ visitor / team member
 
 Everything the portal keeps is in one data folder. That folder is the whole backup.
 
-The admin pages are HTML built on the server, with one stylesheet and no script in the browser. Every change is a form that posts and redirects, except creating a preview link, which answers with the link. Filters are forms that put their values in the address.
+The admin pages are React components. The server renders each page to HTML, so it arrives complete, and the browser then makes the same components interactive from the data the server put beside the HTML. Every change is still a form that posts and redirects, except creating a preview link, which answers with the link, and filters are forms that put their values in the address. So every page works before its script arrives, and without it. What script adds is on top: the address shown while a site is named, a file checked before it is sent, a list that filters while someone types, times in words.
+
+A page's component gets only what the page shows, built on purpose by its handler, never a row of the database. The same data goes into the page, where anyone who can open the page can read it. [design.md](design.md) has the rules of the look.
 
 ## Addresses
 
@@ -30,6 +32,8 @@ The portal looks at the address of a request before anything else, and there are
 | `portal.<install domain>` | the admin area |
 | `<name>.<install domain>`, one label of lowercase letters, digits and hyphens | the site with that name |
 | anything else | a plain 404 |
+
+On the admin address, four files are served to anyone, signed in or not: `/assets/app.js`, `/assets/app.css` and two font files. They are built once at start and kept in memory under these fixed names, so a request never names a file on disk. `/kit` shows every part of the pages with made-up data, for people who work on the look; any member can open it, and its buttons change nothing.
 
 `portal` is a reserved site name, so the admin area can never collide with a site. Someone who already uses `portal.<domain>` for something else installs under a deeper domain, such as `sites.<domain>`.
 
@@ -75,7 +79,7 @@ Database changes are numbered files in `src/migrations`, applied in order at sta
 
 | | not signed in | member, no permission | prepare | publish | owner |
 |---|---|---|---|---|---|
-| see sites and the activity log, change own password | no | yes | yes | yes | yes |
+| see sites, the activity log and `/kit`, change own password | no | yes | yes | yes | yes |
 | create a site, upload a version | no | no | yes | no | yes |
 | create a preview link | no | no | yes | yes | yes |
 | publish, restore | no | no | no | yes | yes |
@@ -108,6 +112,9 @@ Two of these limits are not ours: the length of a site name comes from DNS, and 
 | upload size | 5 MB at first; the owner can set 1 to 50 MB | a message that states the limit |
 | preview link | works for 24 hours | the "not valid or has expired" page |
 | "Your password was changed." | shown for 60 seconds after the change | the plain account page |
+| stylesheet in a browser | used for 10 seconds without asking, then once more while the browser fetches the new one | after an update, one load can look off; the script is asked for on every load and is never old |
+| a second press of the same button | ignored for 3 seconds | sent again, whatever the button reads |
+| fonts in a browser | kept for 7 days | a changed font needs a new file name |
 | sign-in | stays for 30 days | sign in again |
 | failed sign-ins | 10 per client IP address in 15 minutes | refused until the 15 minutes are over, also with the right password |
 | password | 10 to 200 characters | a message |
@@ -129,3 +136,8 @@ Two of these limits are not ours: the length of a site name comes from DNS, and 
 - **A preview link cannot be withdrawn.** It ends after 24 hours, or when its site is deleted. Someone with only the prepare permission can show a draft to anyone they send the link to.
 - **The portal sends no email.** A member who forgets a password is removed and added again by the owner. The owner gets a new password through a command on the server; [install.md](install.md) shows it.
 - **Failed sign-ins are counted in memory.** A restart clears the count.
+- **A site can choose light or dark for a visitor's admin pages.** The choice is a cookie that a site on the same domain can also set. It accepts only the two words, and is used for nothing else.
+- **Right after an update, one load can show a new page with the old stylesheet.** It works, and the next load is right. If a page's script fails to start, the page stays as the server sent it, with working forms.
+- **A button can read busy longer than it is.** A browser does not always say that a load was stopped. So the word on the button is a hint, and the button works again after 3 seconds whatever it reads.
+- **The checks in the browser are a convenience.** The server checks everything again. The browser stops only what cannot have changed since the page was sent: no file, a file that is not `.html`, an empty file. A file over the limit gets a warning and is still sent, because the owner may have raised the limit meanwhile.
+- **Movement between pages was tried in Chromium only**, and only the production build has it. The buttons were tried in Chromium, Firefox and WebKit builds on Windows, not in Safari itself.
