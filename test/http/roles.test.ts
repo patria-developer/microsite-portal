@@ -1,0 +1,154 @@
+// Every route in the table, tried by every kind of person.
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { routes, type Route } from "../../src/admin/routes";
+import { startPortal, type Member, type Portal, type Req } from "./harness";
+import { act, createSite, db, form, freshName, getPage, html, liveSite, one, raw, snapshot } from "./helpers";
+
+setDefaultTimeout(60_000);
+
+const ACTORS = ["anonymous", "none", "prepare", "publish", "both", "owner"] as const;
+type ActorName = (typeof ACTORS)[number];
+// The matrix of the brief, written out again on purpose: the test must not ask the code it tests.
+const ALLOWED: Record<string, ActorName[]> = {
+  "site.view": ["none", "prepare", "publish", "both", "owner"],
+  "activity.view": ["none", "prepare", "publish", "both", "owner"],
+  "account.password": ["none", "prepare", "publish", "both", "owner"],
+  "site.create": ["prepare", "both", "owner"],
+  "version.upload": ["prepare", "both", "owner"],
+  "preview.create": ["prepare", "publish", "both", "owner"],
+  "version.publish": ["publish", "both", "owner"],
+  "site.offline": ["owner"],
+  "site.delete": ["owner"],
+  "team.manage": ["owner"],
+  "settings.manage": ["owner"],
+};
+const REFUSAL: Record<string, string> = {
+  "site.create": "You need the prepare permission to do this. Ask the portal owner.",
+  "version.upload": "You need the prepare permission to do this. Ask the portal owner.",
+  "version.publish": "You need the publish permission to do this. Ask the portal owner.",
+  "preview.create": "You need the prepare or the publish permission to do this. Ask the portal owner.",
+  "site.offline": "Only the portal owner can do this.",
+  "site.delete": "Only the portal owner can do this.",
+  "team.manage": "Only the portal owner can do this.",
+  "settings.manage": "Only the portal owner can do this.",
+};
+
+let p: Portal;
+const actors = {} as Record<ActorName, Member | null>;
+
+beforeAll(async () => {
+  p = await startPortal();
+  actors.anonymous = null;
+  actors.none = await p.addMember({ canPrepare: false, canPublish: false });
+  actors.prepare = await p.addMember({ canPrepare: true, canPublish: false });
+  actors.publish = await p.addMember({ canPrepare: false, canPublish: true });
+  actors.both = await p.addMember({ canPrepare: true, canPublish: true });
+  actors.owner = p.owner;
+});
+afterAll(() => p?.stop());
+
+/** What each POST route is sent, and what it answers when it is allowed. A new route needs a line here. */
+const posts: Record<string, (who: Member | null) => { body?: Req["body"]; status: number }> = {
+  "/login": () => ({ body: new URLSearchParams({ email: "nobody@example.test", password: "wrong password" }), status: 401 }),
+  "/logout": () => ({ status: 303 }),
+  "/sites": () => ({ body: form({ title: "T", name: freshName("made") }, { name: "a.html", body: html("x") }), status: 303 }),
+  "/sites/:id/versions": () => ({ body: form({}, { name: "a.html", body: html("x") }), status: 303 }),
+  "/sites/:id/versions/:vid/preview-link": () => ({ status: 200 }),
+  "/sites/:id/versions/:vid/publish": () => ({ status: 303 }),
+  "/sites/:id/offline": () => ({ status: 303 }),
+  "/sites/:id/online": () => ({ status: 303 }),
+  "/sites/:id/delete": () => ({ status: 303 }),
+  "/team": () => ({ body: new URLSearchParams({ email: `${freshName("new")}@example.test`, password: "0123456789" }), status: 303 }),
+  "/team/:uid": () => ({ body: new URLSearchParams({ can_prepare: "1" }), status: 303 }),
+  "/team/:uid/remove": () => ({ status: 303 }),
+  "/settings": () => ({ body: new URLSearchParams({ max_upload_mb: "6" }), status: 303 }),
+  "/account/password": (who) => ({
+    body: new URLSearchParams({ current_password: who?.password ?? "x", new_password: who?.password ?? "0123456789" }),
+    status: 303,
+  }),
+};
+
+async function pathFor(route: Route): Promise<string> {
+  let path = route.pattern;
+  if (path.includes(":id")) {
+    const site = await createSite(p);
+    path = path.replace(":id", String(site.id)).replace(":vid", String(site.v1));
+  }
+  if (path.includes(":uid")) path = path.replace(":uid", String((await p.addMember({ canPrepare: false, canPublish: false })).id));
+  return path;
+}
+
+describe.each(routes.map((r) => [r.method, r.pattern, r] as const))("%s %s", (method, pattern, route) => {
+  test.each([...ACTORS])("%s", async (name) => {
+    let who = actors[name];
+    // Signing out ends the session, so it gets one of its own.
+    if (pattern === "/logout" && who) who = { ...who, cookie: await p.signIn(who.email, who.password) };
+    const path = await pathFor(route);
+    const sent = method === "POST" ? posts[pattern]!(who) : { status: pattern === "/login" && who ? 303 : 200 };
+    const before = snapshot(p);
+    const res = await p.admin(path, {
+      method,
+      ...(who ? { cookie: who.cookie } : {}),
+      ...("body" in sent ? { body: sent.body } : {}),
+    });
+
+    if (route.action === "public") return expect(res.status).toBe(sent.status);
+    if (!who) {
+      expect([res.status, res.headers.get("location")]).toEqual([303, "/login"]);
+    } else if (!ALLOWED[route.action]!.includes(name)) {
+      expect(res.status).toBe(403);
+      expect(await res.text()).toContain(REFUSAL[route.action]!);
+    } else {
+      return expect(res.status).toBe(sent.status);
+    }
+    expect(snapshot(p)).toEqual(before);
+  });
+});
+
+test("unknown paths are 404, wrong methods 405", async () => {
+  for (const path of ["/nope", "/sites/", "/sites/1/versions/1", "/team/1/remove/x", "/Team"]) {
+    const res = await p.admin(path, { cookie: p.owner.cookie });
+    expect([path, res.status]).toEqual([path, 404]);
+    expect(await res.text()).toContain("This page does not exist.");
+  }
+  // fetch drops a doubled leading slash before sending, so this one goes as raw bytes.
+  const doubled = await raw(p.port, "GET //sites HTTP/1.1\r\nHost: portal.example.test\r\nConnection: close\r\n\r\n");
+  expect(doubled.status).toBe(404);
+  for (const [method, path] of [["PUT", "/"], ["DELETE", "/sites/1"], ["POST", "/activity"], ["GET", "/sites/1/offline"], ["HEAD", "/logout"]] as const) {
+    const res = await p.admin(path, { method, cookie: p.owner.cookie });
+    expect([method, path, res.status]).toEqual([method, path, 405]);
+  }
+});
+
+test("a handler that throws gives the 500 page and changes nothing", async () => {
+  const site = await createSite(p);
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  db(p, (d) => d.run("CREATE TRIGGER broken BEFORE INSERT ON activity BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END"));
+  try {
+    const before = snapshot(p);
+    const res = await act(p, `/sites/${site.id}/versions/${site.v1}/publish`);
+    expect(res.status).toBe(500);
+    const page = await res.text();
+    expect(page).toContain("Something went wrong. Nothing was changed.");
+    expect(page).not.toContain("broken on purpose");
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
+    expect(snapshot(p)).toEqual(before);
+    expect(log).toHaveBeenCalled();
+  } finally {
+    db(p, (d) => d.run("DROP TRIGGER broken"));
+    log.mockRestore();
+  }
+});
+
+test("only the buttons a person may use are shown", async () => {
+  const site = await liveSite(p);
+  const shown = async (name: ActorName) => {
+    const page = await getPage(p, `/sites/${site.id}`, actors[name]!);
+    return ["Preview link", "Take offline", ">Delete<", "New version", 'href="/team"', 'href="/settings"'].filter((s) => page.includes(s));
+  };
+  expect(await shown("none")).toEqual([]);
+  expect(await shown("prepare")).toEqual(["Preview link", "New version"]);
+  expect(await shown("publish")).toEqual(["Preview link"]);
+  expect(await shown("owner")).toEqual(["Preview link", "Take offline", ">Delete<", "New version", 'href="/team"', 'href="/settings"']);
+  expect(one<{ n: number }>(p, "SELECT count(*) AS n FROM users WHERE role = 'owner'").n).toBe(1);
+});

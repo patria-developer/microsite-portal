@@ -1,0 +1,16 @@
+{
+  "name": "microsite-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo 'Dev owner: owner@example.com / dev-password-123' && BASE_DOMAIN=localhost PUBLIC_SCHEME=http PUBLIC_PORT=4400 OWNER_EMAIL=owner@example.com OWNER_PASSWORD=dev-password-123 bun --max-http-header-size=1048576 --watch src/main.ts",
+    "start": "bun --max-http-header-size=1048576 src/main.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

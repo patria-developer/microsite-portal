@@ -1,0 +1,19 @@
+export type HostKind = { kind: "admin" } | { kind: "site"; name: string } | { kind: "unknown" };
+
+/** The label of the admin host under the install domain. */
+export const ADMIN_LABEL = "portal";
+
+const UNKNOWN: HostKind = { kind: "unknown" };
+
+/** Decides from the Host header text alone. Everything accepted here also parses as a URL. */
+export function classifyHost(hostHeader: string | null, baseDomain: string): HostKind {
+  const parts = /^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i.exec(hostHeader ?? "");
+  if (!parts || Number(parts[2] ?? 0) > 65535) return UNKNOWN;
+  const host = parts[1]!.toLowerCase().replace(/\.$/, "");
+  const suffix = `.${baseDomain}`;
+  if (!host.endsWith(suffix)) return UNKNOWN;
+  const label = host.slice(0, -suffix.length);
+  // A label starting with xn-- can never be a site, and a broken one does not parse as a URL.
+  if (!/^[a-z0-9-]{1,63}$/.test(label) || label.startsWith("xn--")) return UNKNOWN;
+  return label === ADMIN_LABEL ? { kind: "admin" } : { kind: "site", name: label };
+}

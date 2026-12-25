@@ -1,0 +1,44 @@
+import { ACTIVITY_ACTIONS, ACTIVITY_COLUMNS, type Activity, type User } from "../db";
+import type { App } from "../server";
+import { html } from "./html";
+import { options, page, table, time } from "./layout";
+
+const PAGE_SIZE = 100;
+
+export function activityView(app: App, user: User, query: URLSearchParams): Response {
+  const q = query.get("q") ?? "";
+  const wanted = query.get("action") ?? "";
+  const action = (ACTIVITY_ACTIONS as readonly string[]).includes(wanted) ? wanted : "";
+  const number = /^[1-9][0-9]{0,8}$/.test(query.get("page") ?? "") ? Number(query.get("page")) : 1;
+
+  // instr, so that % and _ in the text are ordinary characters.
+  const where = `WHERE (?1 = '' OR instr(lower(actor_email || ' ' || coalesce(site_name, '') || ' ' || detail), lower(?1)) > 0)
+    AND (?2 = '' OR action = ?2)`;
+  const rows = app.db
+    .query<Activity, [string, string, number]>(
+      `SELECT ${ACTIVITY_COLUMNS} FROM activity ${where} ORDER BY id DESC LIMIT ${PAGE_SIZE + 1} OFFSET ?3`,
+    )
+    .all(q.trim(), action, (number - 1) * PAGE_SIZE);
+  const link = (n: number) => `/activity?${new URLSearchParams({ q, action, page: String(n) })}`;
+  const filtered = q.trim() || action;
+
+  return page(
+    200,
+    user,
+    "Activity",
+    html`<form method="get" action="/activity" class="filter">
+  <input type="search" name="q" value="${q}" placeholder="Person, site or detail" aria-label="Person, site or detail">
+  <select name="action" aria-label="Action">${options([["", "Any action"], ...ACTIVITY_ACTIONS.map((a) => [a, a] as const)], action)}</select>
+  <button>Filter</button>
+</form>
+${rows.length
+  ? table(
+      ["Time", "Person", "Action", "Site", "Detail"],
+      rows.slice(0, PAGE_SIZE).map(
+        (a) => html`<tr><td>${time(a.at)}</td><td>${a.actorEmail}</td><td>${a.action}</td><td>${a.siteName}</td><td class="wrap">${a.detail}</td></tr>`,
+      ),
+    )
+  : html`<p>${filtered || number > 1 ? "Nothing matches this filter." : "No activity yet."}</p>`}
+<nav class="pages">${number > 1 && html`<a href="${link(number - 1)}">Newer</a>`} ${rows.length > PAGE_SIZE && html`<a href="${link(number + 1)}">Older</a>`}</nav>`,
+  );
+}
