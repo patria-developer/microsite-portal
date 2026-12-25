@@ -1,8 +1,9 @@
 // Every route in the table, tried by every kind of person.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { routes, type Route } from "../../src/admin/routes";
+import type { Action } from "../../src/rules/permissions";
 import { startPortal, type Member, type Portal, type Req } from "./harness";
-import { act, createSite, db, form, freshName, getPage, html, liveSite, one, raw, snapshot } from "./helpers";
+import { act, addVersion, createSite, db, form, freshName, getPage, html, liveSite, one, publish, raw, snapshot } from "./helpers";
 
 setDefaultTimeout(60_000);
 
@@ -32,6 +33,39 @@ const REFUSAL: Record<string, string> = {
   "team.manage": "Only the portal owner can do this.",
   "settings.manage": "Only the portal owner can do this.",
 };
+
+// The route table of the brief, written out on purpose: the matrix below must not take an action from the code it tests.
+const BRIEF: Record<string, Action | "public"> = {
+  "GET /assets/app.css": "public",
+  "GET /login": "public",
+  "POST /login": "public",
+  "POST /logout": "public",
+  "GET /": "site.view",
+  "GET /sites/new": "site.create",
+  "POST /sites": "site.create",
+  "GET /sites/:id": "site.view",
+  "POST /sites/:id/versions": "version.upload",
+  "POST /sites/:id/versions/:vid/preview-link": "preview.create",
+  "POST /sites/:id/versions/:vid/publish": "version.publish",
+  "POST /sites/:id/offline": "site.offline",
+  "POST /sites/:id/online": "site.offline",
+  "GET /sites/:id/delete": "site.delete",
+  "POST /sites/:id/delete": "site.delete",
+  "GET /team": "team.manage",
+  "POST /team": "team.manage",
+  "POST /team/:uid": "team.manage",
+  "POST /team/:uid/remove": "team.manage",
+  "GET /settings": "settings.manage",
+  "POST /settings": "settings.manage",
+  "GET /activity": "activity.view",
+  "GET /account": "account.password",
+  "POST /account/password": "account.password",
+};
+
+test("each route has the action in the brief", () => {
+  expect(Object.fromEntries(routes.map((r) => [`${r.method} ${r.pattern}`, r.action]))).toEqual(BRIEF);
+  expect(routes).toHaveLength(Object.keys(BRIEF).length);
+});
 
 let p: Portal;
 const actors = {} as Record<ActorName, Member | null>;
@@ -92,12 +126,13 @@ describe.each(routes.map((r) => [r.method, r.pattern, r] as const))("%s %s", (me
       ...("body" in sent ? { body: sent.body } : {}),
     });
 
-    if (route.action === "public") return expect(res.status).toBe(sent.status);
+    const action = BRIEF[`${method} ${pattern}`]!;
+    if (action === "public") return expect(res.status).toBe(sent.status);
     if (!who) {
       expect([res.status, res.headers.get("location")]).toEqual([303, "/login"]);
-    } else if (!ALLOWED[route.action]!.includes(name)) {
+    } else if (!ALLOWED[action]!.includes(name)) {
       expect(res.status).toBe(403);
-      expect(await res.text()).toContain(REFUSAL[route.action]!);
+      expect(await res.text()).toContain(REFUSAL[action]!);
     } else {
       return expect(res.status).toBe(sent.status);
     }
@@ -118,6 +153,14 @@ test("unknown paths are 404, wrong methods 405", async () => {
     const res = await p.admin(path, { method, cookie: p.owner.cookie });
     expect([method, path, res.status]).toEqual([method, path, 405]);
   }
+});
+
+test("the 405 page says what the address is for", async () => {
+  const res = await p.admin("/sites/1/offline", { cookie: p.owner.cookie });
+  const page = await res.text();
+  expect(page).toContain("This address only receives a form from the portal.");
+  expect(page).not.toContain("This page does not exist.");
+  expect(page).toContain("Back to the portal");
 });
 
 test("a handler that throws gives the 500 page and changes nothing", async () => {
@@ -141,14 +184,22 @@ test("a handler that throws gives the 500 page and changes nothing", async () =>
 });
 
 test("only the buttons a person may use are shown", async () => {
+  // v1 has been live, v2 is live, v3 is a draft: both a Restore and a Publish button have a row.
   const site = await liveSite(p);
+  await publish(p, site, await addVersion(p, site, "v2"));
+  await addVersion(p, site, "v3");
+  const buttons = ["Preview link", ">Publish<", ">Restore<", "Take offline", ">Delete<", "New version", 'href="/team"', 'href="/settings"'];
   const shown = async (name: ActorName) => {
     const page = await getPage(p, `/sites/${site.id}`, actors[name]!);
-    return ["Preview link", "Take offline", ">Delete<", "New version", 'href="/team"', 'href="/settings"'].filter((s) => page.includes(s));
+    const list = await getPage(p, "/", actors[name]!);
+    return [...(list.includes('href="/sites/new"') ? ["New site"] : []), ...buttons.filter((s) => page.includes(s))];
   };
+  const anonymous = await p.admin("/");
+  expect([anonymous.status, await anonymous.text()]).toEqual([303, ""]);
   expect(await shown("none")).toEqual([]);
-  expect(await shown("prepare")).toEqual(["Preview link", "New version"]);
-  expect(await shown("publish")).toEqual(["Preview link"]);
-  expect(await shown("owner")).toEqual(["Preview link", "Take offline", ">Delete<", "New version", 'href="/team"', 'href="/settings"']);
+  expect(await shown("prepare")).toEqual(["New site", "Preview link", "New version"]);
+  expect(await shown("publish")).toEqual(["Preview link", ">Publish<", ">Restore<"]);
+  expect(await shown("both")).toEqual(["New site", "Preview link", ">Publish<", ">Restore<", "New version"]);
+  expect(await shown("owner")).toEqual(["New site", ...buttons]);
   expect(one<{ n: number }>(p, "SELECT count(*) AS n FROM users WHERE role = 'owner'").n).toBe(1);
 });

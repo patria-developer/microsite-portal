@@ -42,7 +42,9 @@ test("the check and the body reader say the same thing, limit included", async (
   }
   const created = await p.admin("/sites", { cookie: p.owner.cookie, body: form({ title: "Big", name: "big" }, { name: "a.html", body: big(6 * MB) }) });
   expect(created.status).toBe(422);
-  expect(await created.text()).toContain(tooLargeMessage(5 * MB));
+  const form422 = await created.text();
+  expect(form422).toContain(tooLargeMessage(5 * MB));
+  expect(form422).toContain("Choose the file again.");
   expect(snapshot(p)).toEqual(before);
 });
 
@@ -63,4 +65,13 @@ test("a small form over 64 KB is refused unread", async () => {
   const res = await p.admin("/settings", { cookie: p.owner.cookie, body: new URLSearchParams({ max_upload_mb: "6", more: "a".repeat(70_000) }) });
   expect(res.status).toBe(400);
   expect(all(p, "SELECT * FROM settings WHERE key = 'max_upload_bytes'")).toEqual([]);
+});
+
+test("a refused upload is said at the top of the site page, above the versions", async () => {
+  const site = await liveSite(p);
+  const res = await p.admin(`/sites/${site.id}/versions`, { cookie: p.owner.cookie, body: form({}, { name: "a.txt", body: "x" }) });
+  const page = await res.text();
+  const at = page.indexOf("is not an .html file.");
+  expect(at).toBeGreaterThan(0);
+  expect(at).toBeLessThan(page.indexOf("Versions"));
 });

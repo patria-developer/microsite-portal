@@ -1,7 +1,8 @@
 import { adminOrigin } from "../config";
-import { can, refusalMessage } from "../rules/permissions";
+import { ID_PATTERN } from "../rules/ids";
+import { can } from "../rules/permissions";
 import type { App } from "../server";
-import { messagePage, notFoundPage, serverErrorPage } from "../views/messages";
+import { messagePage, notFoundPage, refusedPage, serverErrorPage } from "../views/messages";
 import { redirect } from "./context";
 import { routes, type Route } from "./routes";
 import { readSession } from "./session";
@@ -14,6 +15,8 @@ const HEADERS = {
   // Never no-referrer here: browsers would then send "Origin: null" with the portal's own forms.
   "referrer-policy": "same-origin",
 };
+
+const ID = new RegExp(`^${ID_PATTERN}$`);
 
 function matchPath(pattern: string, path: string): Record<string, string> | null {
   const want = pattern.split("/");
@@ -44,7 +47,7 @@ async function dispatch(app: App, req: Request, url: URL, socketAddress: string)
   if (!matches.length) return notFoundPage(user);
   const match = matches.find((m) => m.route.method === method);
   if (!match) {
-    const response = messagePage(405, user, "Not allowed", "This page does not exist.");
+    const response = messagePage(405, user, "Not allowed", "This address only receives a form from the portal.");
     response.headers.set("allow", [...new Set(matches.map((m) => m.route.method))].join(", "));
     return response;
   }
@@ -52,17 +55,17 @@ async function dispatch(app: App, req: Request, url: URL, socketAddress: string)
   const { action, handler } = match.route;
   if (action !== "public") {
     if (!user) return redirect("/login");
-    if (!can(user, action)) return messagePage(403, user, "Not allowed", refusalMessage(action));
+    if (!can(user, action)) return refusedPage(user, action);
   }
 
   const params: Record<string, number> = {};
   for (const [name, value] of Object.entries(match.params)) {
-    if (!/^[1-9][0-9]{0,14}$/.test(value)) return notFoundPage(user);
+    if (!ID.test(value)) return notFoundPage(user);
     params[name] = Number(value);
   }
   // The proxy appends the real address; anything before it came from the client.
   const address = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || socketAddress;
-  return handler({ app, req, url, user, sessionHash: session?.sessionHash ?? null, params, address });
+  return handler({ app, req, url, action, user, sessionHash: session?.sessionHash ?? null, params, address });
 }
 
 export async function handleAdmin(app: App, req: Request, url: URL, socketAddress: string): Promise<Response> {

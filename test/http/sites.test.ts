@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, spyOn, test } from "bun
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { startPortal, type Portal } from "./harness";
-import { act, createSite, expectFilesToMatchRows, form, getPage, html, liveSite, one, all } from "./helpers";
+import { act, addVersion, createSite, db, expectFilesToMatchRows, form, getPage, html, liveSite, one, all, publish } from "./helpers";
 
 setDefaultTimeout(60_000);
 let p: Portal;
@@ -32,7 +32,7 @@ test("a new site is online, unpublished, with a draft v1", async () => {
   expect((await p.site("first", "/")).status).toBe(404);
   expect(logOf(site.id)).toEqual(["site-created"]);
   const page = await getPage(p, `/sites/${site.id}`);
-  for (const want of ["https://first.example.test/", "Not published", "draft", ">Publish<", "UTC"]) expect(page).toContain(want);
+  for (const want of ["https://first.example.test/", "Not published", ">Draft<", ">Publish<", "UTC"]) expect(page).toContain(want);
 });
 
 test("an empty name uses the suggestion from the title", async () => {
@@ -122,4 +122,64 @@ test("when the folder cannot be removed the site is still gone and one line is l
   expect(all(p, "SELECT id FROM sites WHERE id = ?", site.id)).toEqual([]);
   expect((await p.site(site.name, "/")).status).toBe(404);
   fs.rmSync(join(p.dataDir, "sites", String(site.id)), { recursive: true });
+});
+
+test("a form that had a file asks for it again when only the title or the name was wrong", async () => {
+  for (const fields of [{ title: "", name: "ask-again" }, { title: "Fine", name: "Not Fine" }]) {
+    const res = await create(fields);
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain("Choose the file again.");
+  }
+});
+
+test("each version is labelled Live, Draft or Earlier", async () => {
+  const site = await liveSite(p);
+  await publish(p, site, await addVersion(p, site, "v2"));
+  await addVersion(p, site, "v3");
+  const page = await getPage(p, `/sites/${site.id}`);
+  const badges = [...page.matchAll(/<tr><td>v(\d)<\/td>.*?<span class="badge [a-z]+">([^<]*)<\/span>/gs)].map((m) => `${m[1]} ${m[2]}`);
+  expect(badges).toEqual(["3 Draft", "2 Live", "1 Earlier"]);
+});
+
+test("one bad row does not break the pages that list it", async () => {
+  const own = await startPortal();
+  try {
+    const bad = await liveSite(own, "bad-row");
+    const good = await liveSite(own, "good-row");
+    db(own, (d) => {
+      d.run("PRAGMA foreign_keys = OFF");
+      d.query("UPDATE sites SET published_version_id = 999999 WHERE id = ?").run(bad.id);
+      d.query("UPDATE activity SET at = 'yesterday' WHERE site_id = ?").run(bad.id);
+    });
+    for (const path of ["/", `/sites/${bad.id}`, "/activity"]) {
+      const page = await getPage(own, path);
+      expect([path, page.includes("unknown"), page.includes("vnull")]).toEqual([path, true, false]);
+      if (path !== `/sites/${bad.id}`) expect(page).toContain("good-row");
+      if (path !== "/activity") expect(page).toContain("Not published");
+    }
+    expect(await getPage(own, "/?state=unpublished")).toContain("bad-row.example.test");
+    expect((await own.site("bad-row", "/")).status).toBe(404);
+    expect((await own.site(good.name, "/")).status).toBe(200);
+  } finally {
+    await own.stop();
+  }
+});
+
+test("a partial file that cannot be removed gets one line in the server log", async () => {
+  const site = await liveSite(p);
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const unlink = spyOn(fs, "unlinkSync").mockImplementation(() => {
+    throw Object.assign(new Error("held open"), { code: "EPERM" });
+  });
+  db(p, (d) => d.run("CREATE TRIGGER broken BEFORE INSERT ON activity BEGIN SELECT RAISE(ABORT, 'on purpose'); END"));
+  try {
+    const res = await p.admin(`/sites/${site.id}/versions`, { cookie: p.owner.cookie, body: form({}, { name: "a.html", body: html("x") }) });
+    expect(res.status).toBe(500);
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("held open"));
+    expect(lines).toHaveLength(1);
+  } finally {
+    db(p, (d) => d.run("DROP TRIGGER broken"));
+    unlink.mockRestore();
+    log.mockRestore();
+  }
 });

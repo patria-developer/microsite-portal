@@ -24,7 +24,7 @@ bun install
 bun run dev
 ```
 
-Open http://portal.localhost:4400 and sign in with the account the command prints. A site you publish is at `http://<name>.localhost:4400`. Chromium browsers (Chrome, Edge) open addresses ending in `.localhost` without any setup. The data goes into `./data`; delete that folder to start over.
+Open `http://portal.localhost:4400` and sign in with the account the command prints. A site you publish is at `http://<name>.localhost:4400`. Chromium browsers (Chrome, Edge) open addresses ending in `.localhost` without any setup. The data goes into `./data`; delete that folder to start over.
 
 ## Put it on a server
 

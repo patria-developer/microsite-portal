@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { startPortal, type Portal } from "./harness";
-import { db, getPage } from "./helpers";
+import { db, getPage, liveSite } from "./helpers";
 
 setDefaultTimeout(60_000);
 let p: Portal;
@@ -30,4 +30,36 @@ test("filters by text and by action; an unknown value falls back", async () => {
   expect(await rows("?action=nonsense&page=-1")).toHaveLength(100);
   expect(await getPage(p, "/activity?q=%25")).toContain("Nothing matches this filter.");
   expect(await getPage(p, "/activity?action=restored")).toContain("Nothing matches this filter.");
+});
+
+test("past the last page with no filter there is no more activity", async () => {
+  const past = await getPage(p, "/activity?page=9999");
+  expect(past).toContain("No more activity.");
+  expect(past).not.toContain("Nothing matches this filter.");
+  expect(await getPage(p, "/activity?page=9999&action=published")).toContain("Nothing matches this filter.");
+  const empty = await startPortal();
+  try {
+    db(empty, (d) => d.run("DELETE FROM activity"));
+    for (const query of ["", "?page=9999"]) expect(await getPage(empty, `/activity${query}`)).toContain("No activity yet.");
+  } finally {
+    await empty.stop();
+  }
+});
+
+test("actions are shown in words; the filter still works by the stored code", async () => {
+  const site = await liveSite(p, "worded");
+  db(p, (d) => d.query("INSERT INTO activity (at, actor_email, action, detail) VALUES (1, 'a@example.test', 'mystery-code', 'odd')").run());
+  const log = await getPage(p, "/activity");
+  for (const want of ["<td>Created the site</td>", "<td>mystery-code</td>", '<option value="site-created">Created the site</option>']) {
+    expect(log).toContain(want);
+  }
+  for (const code of [">signed-in<", ">site-created<", ">published<"]) expect(log).not.toContain(code);
+  const page = await getPage(p, `/sites/${site.id}`);
+  expect(page).toContain("<td>Created the site</td>");
+  expect(page).not.toContain(">site-created<");
+  expect(await getPage(p, "/activity?action=signed-in")).toContain("<td>Signed in</td>");
+  const filtered = await getPage(p, "/activity?action=site-created");
+  expect(filtered).toContain('<option value="site-created" selected>');
+  expect(filtered).toContain("<td>Created the site</td>");
+  expect(filtered).not.toContain("<td>Signed in</td>");
 });

@@ -34,11 +34,11 @@ A team uploads one HTML file, previews it, publishes it, and it is live on a sub
 
 ## Commands
 
-You need Bun 1.4 or newer, and Docker for the live check (on Windows: Docker inside WSL, and run the live check there). Run `bun install` once.
+You need Bun 1.4 or newer, and Docker for the live check (on Windows: Docker inside the Windows Subsystem for Linux, and run the live check there). Run `bun install` once.
 
 | Command | What it does |
 |---|---|
-| `bun run dev` | The portal with reload at http://portal.localhost:4400, with a development owner it prints |
+| `bun run dev` | The portal with reload at `http://portal.localhost:4400`, with a development owner it prints |
 | `bun run test` | Every test |
 | `bun run typecheck` | The type check |
 | `bun run check` | Both. Run it after every change |
@@ -48,7 +48,7 @@ You need Bun 1.4 or newer, and Docker for the live check (on Windows: Docker ins
 ## Principles
 
 1. A site can never reach the admin area. Sites and previews are other people's HTML with scripts. They live on other addresses, never see the sign-in cookie, and every change must carry the portal's own origin.
-2. Permissions are checked in one place: the route table, before any handler runs. If unsure, refuse.
+2. Permissions come from one place: the route table. The router checks it before any handler runs, and every change checks it again inside its transaction, because a request body can take long enough for a permission to be taken away. Handlers never write a check of their own. If unsure, refuse.
 3. Every rule has one home in `src/rules`. Import it; never write it a second time, also not in a page or a test helper.
 4. Visitors always get one whole version. Publishing is one database statement, and a version file never changes after it is written.
 5. A change either happens completely or not at all: read the request first, then do everything in one synchronous transaction. Never `await` inside one.

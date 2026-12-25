@@ -2,8 +2,8 @@
 # Builds the local Docker setup and drives the real routes through Caddy over HTTPS.
 # Run from the repository root:  bash deploy/live-check.sh
 # Needs docker with compose, curl, openssl and tar; ports 4480 and 4443 must be free.
-# It uses its own Compose project, so it never touches an install or a local trial,
-# and removes that project's containers, volumes and temp files when it ends.
+# It uses its own two Compose projects, so it never touches an install or a local trial,
+# and removes their containers, volumes and temp files when it ends.
 #
 # Backup and restore commands
 # ---------------------------
@@ -25,6 +25,8 @@ set -u -o pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 PROJECT=microsite-portal-check
+# Started with a wrong setting on purpose. Only its app, which publishes no port.
+BAD_PROJECT=microsite-portal-check-bad
 P=https://portal.localhost:4443
 NAME=live-check
 S=https://$NAME.localhost:4443
@@ -49,7 +51,12 @@ compose() {
   docker compose -p "$PROJECT" --env-file "$T/env" -f deploy/compose.yml -f deploy/compose.local.yml "$@"
 }
 
+bad_compose() {
+  docker compose -p "$BAD_PROJECT" --env-file "$T/bad-env" -f deploy/compose.yml -f deploy/compose.local.yml "$@"
+}
+
 cleanup() {
+  bad_compose down --volumes --remove-orphans --rmi local --timeout 10 >/dev/null 2>&1 || echo "cleanup: docker compose down failed for project $BAD_PROJECT" >&2
   compose down --volumes --remove-orphans --timeout 10 >/dev/null 2>&1 || echo "cleanup: docker compose down failed for project $PROJECT" >&2
   rm -rf "${T:?}"
 }
@@ -57,6 +64,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 printf "BASE_DOMAIN=localhost\nOWNER_EMAIL=%s\nOWNER_PASSWORD='%s'\n" "$OWNER" "$OWNER_PW" >"$T/env"
+printf "BASE_DOMAIN=localhost\nOWNER_EMAIL=%s\nOWNER_PASSWORD='short'\n" "$OWNER" >"$T/bad-env"
 
 step() {
   local label=$1
@@ -429,5 +437,51 @@ s_restore() {
   expect 303 "upload after the restore"
 }
 step "10c restore the copy: the site is served, the owner signs in and can upload" s_restore
+
+s_wrong_setting() {
+  # "up" fails here by design: the app exits and never turns healthy.
+  if bad_compose up -d --build --wait --wait-timeout 60 app >"$T/bad-up.log" 2>&1; then
+    WHY="the app became healthy with a password that is too short"
+    return 1
+  fi
+  bad_compose logs app >"$T/bad.log" 2>&1
+  grep -qF "OWNER_PASSWORD: Use a password of 10 to 200 characters." "$T/bad.log" || {
+    WHY="the log does not say what is wrong: $(tail -3 "$T/bad.log" | tr '\n' ' ') up: $(tail -3 "$T/bad-up.log" | tr '\n' ' ')"
+    return 1
+  }
+  ! grep -qF "is listening" "$T/bad.log" || {
+    WHY="the app is listening although a setting is wrong"
+    return 1
+  }
+}
+step "11a a wrong setting is named in the log and the app does not serve" s_wrong_setting
+
+s_forgotten_password() {
+  local old=$OWNER_PW new
+  new="Reset-$(openssl rand -hex 8)"
+  compose exec -e NEW_PASSWORD="$new" app bun src/cli.ts set-password "$OWNER" >"$T/cli.log" 2>&1 </dev/null || {
+    WHY="set-password failed: $(tail -3 "$T/cli.log" | tr '\n' ' ')"
+    return 1
+  }
+  post guess /login --data-urlencode "email=$OWNER" --data-urlencode "password=$old"
+  expect 401 "sign in with the old password" || return 1
+  sign_in owner "$OWNER" "$new" || return 1
+  OWNER_PW=$new
+}
+step "11b the forgotten-password command: the new password works, the old one does not" s_forgotten_password
+
+s_update() {
+  local before after
+  before=$(compose ps -q app)
+  # Forced, so the containers are replaced as they are when the code has changed.
+  wait_ready --build --force-recreate || return 1
+  after=$(compose ps -q app)
+  [ -n "$after" ] && [ "$after" != "$before" ] || {
+    WHY="the app container was not replaced"
+    return 1
+  }
+  serves "$T/v1.html" "after the update" && sign_in owner "$OWNER" "$OWNER_PW"
+}
+step "11c after up -d --build the site is still served and the owner signs in" s_update
 
 finish

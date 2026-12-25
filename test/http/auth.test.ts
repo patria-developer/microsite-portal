@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { resolve } from "node:path";
 import { startPortal, type Portal } from "./harness";
-import { act, all, db, one } from "./helpers";
+import { act, all, db, getPage, one } from "./helpers";
 
 setDefaultTimeout(60_000);
 let p: Portal;
@@ -65,7 +65,11 @@ test("a new password that breaks the length rule is refused; a good one is logge
   const short = await change(m, m.password, "short", "203.0.113.3");
   expect(short.status).toBe(422);
   expect(await short.text()).toContain("Use a password of 10 to 200 characters.");
-  expect((await change(m, m.password, "a new long password", "203.0.113.3")).status).toBe(303);
+  const changed = await change(m, m.password, "a new long password", "203.0.113.3");
+  expect(changed.status).toBe(303);
+  const after = await getPage(p, changed.headers.get("location")!, m);
+  expect(after).toContain("Your password was changed.");
+  expect(await getPage(p, "/account", m)).not.toContain("Your password was changed.");
   expect(all(p, "SELECT detail FROM activity WHERE action = 'password-changed' AND actor_email = ?", m.email)).toEqual([{ detail: m.email }]);
 });
 
@@ -96,4 +100,62 @@ test("the command line refuses with a message and a non-zero exit", async () => 
   expect([short.code, short.error]).toEqual([1, expect.stringContaining("Use a password of 10 to 200 characters.")]);
   const nowhere = await cli(p.owner.email, "a long enough password", resolve(p.dataDir, "nowhere"));
   expect([nowhere.code, nowhere.error]).toEqual([1, expect.stringContaining("no portal database")]);
+});
+
+test("a blocked sign-in computes no hash; an unknown email is checked against the dummy hash once", async () => {
+  const verify = spyOn(Bun.password, "verify");
+  try {
+    expect((await signIn("nobody@example.test", "x", "203.0.113.10")).status).toBe(401);
+    expect((await signIn("someone-else@example.test", "y", "203.0.113.10")).status).toBe(401);
+    expect(verify).toHaveBeenCalledTimes(2);
+    const [first, second] = verify.mock.calls.map((c) => String(c[1]));
+    expect(first).toStartWith("$argon2");
+    expect(second).toBe(first!);
+    expect(all(p, "SELECT 1 FROM users WHERE password_hash = ?", first!)).toEqual([]);
+    for (let i = 0; i < 8; i++) await signIn("nobody@example.test", "x", "203.0.113.10");
+    verify.mockClear();
+    expect((await signIn(p.owner.email, p.owner.password, "203.0.113.10")).status).toBe(429);
+    expect(verify).not.toHaveBeenCalled();
+  } finally {
+    verify.mockRestore();
+  }
+});
+
+const otherPassword = (id: number) => db(p, (d) => d.query("UPDATE users SET password_hash = 'set meanwhile' WHERE id = ?").run(id));
+const hashOf = (id: number) => one<{ h: string }>(p, "SELECT password_hash AS h FROM users WHERE id = ?", id).h;
+
+test("a password changed while the sign-in hash is computed is refused", async () => {
+  const m = await p.addMember({ canPrepare: false, canPublish: false });
+  const sessions = () => all(p, "SELECT token_hash FROM sessions WHERE user_id = ?", m.id);
+  const before = sessions();
+  const real = Bun.password.verify.bind(Bun.password);
+  const verify = spyOn(Bun.password, "verify").mockImplementation(async (password, hash) => {
+    const right = await real(password, hash);
+    otherPassword(m.id);
+    return right;
+  });
+  try {
+    expect((await signIn(m.email, m.password, "203.0.113.11")).status).toBe(401);
+  } finally {
+    verify.mockRestore();
+  }
+  expect(sessions()).toEqual(before);
+});
+
+test("a password changed while the new hash is computed is not overwritten", async () => {
+  const m = await p.addMember({ canPrepare: false, canPublish: false });
+  const real = Bun.password.hash.bind(Bun.password);
+  const hash = spyOn(Bun.password, "hash").mockImplementation(async (password) => {
+    const made = await real(password);
+    otherPassword(m.id);
+    return made;
+  });
+  try {
+    const res = await change(m, m.password, "a new long password", "203.0.113.12");
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain("The current password is not right.");
+  } finally {
+    hash.mockRestore();
+  }
+  expect(hashOf(m.id)).toBe("set meanwhile");
 });

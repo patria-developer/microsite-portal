@@ -2,7 +2,7 @@
 
 How to put the Microsite Portal on your own server, keep it updated, and back it up.
 
-Every command here was run in the local setup at the end of this guide, which uses certificates Caddy makes itself. Obtaining public certificates on a real server with a real domain has not been run yet; [progress.md](progress.md) lists it as the next step.
+`bash deploy/live-check.sh` runs the commands for starting, updating, backing up, restoring and resetting a password against the local setup at the end of this guide, which uses certificates Caddy makes itself. Obtaining public certificates on a real server with a real domain has not been run yet; [progress.md](progress.md) lists it as the next step.
 
 ## What you need
 

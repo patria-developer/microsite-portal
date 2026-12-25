@@ -12,7 +12,9 @@ export function formatBytes(n: number): string {
 }
 
 export function tooLargeMessage(maxBytes: number): string {
-  return `This file is larger than the limit of ${formatBytes(maxBytes)}. Make it smaller, for example by linking large images from a public URL, or ask the portal owner to raise the limit in Settings.`;
+  // At the highest limit there is nothing to ask the owner for.
+  const raise = maxBytes < HARD_MAX_UPLOAD_BYTES ? ", or ask the portal owner to raise the limit in Settings" : "";
+  return `This file is larger than the limit of ${formatBytes(maxBytes)}. Make it smaller, for example by linking large images from a public URL${raise}.`;
 }
 
 export function checkUpload(file: { name: string; bytes: Uint8Array } | null, limits: { maxBytes: number }): UploadCheck {

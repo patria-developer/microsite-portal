@@ -1,5 +1,5 @@
 import { siteOrigin } from "../config";
-import { ACTIVITY_COLUMNS, listVersions, maxUploadBytes, type Activity, type Site, type User, type Version } from "../db";
+import { ACTIVITY_COLUMNS, SITE_COLUMNS, SITE_TABLES, activityLabel, listVersions, maxUploadBytes, type Activity, type Site, type User, type Version } from "../db";
 import { can } from "../rules/permissions";
 import { siteState, versionState } from "../rules/state";
 import { formatBytes } from "../rules/upload";
@@ -10,6 +10,7 @@ import { options, page, problem, table, time } from "./layout";
 type ListRow = Site & { changedAt: number; liveNumber: number | null };
 
 const STATE_LABELS = { live: "Live", unpublished: "Not published", offline: "Offline" } as const;
+const VERSION_LABELS = { live: "Live", earlier: "Earlier", draft: "Draft" } as const;
 const stateBadge = (site: Site, liveNumber: number | null) => {
   const state = siteState(site);
   return html`<span class="badge ${state}">${STATE_LABELS[state]}${state === "live" && ` v${liveNumber}`}</span>`;
@@ -25,9 +26,9 @@ export function siteListView(app: App, user: User, query: URLSearchParams): Resp
   const sort = query.get("sort") === "name" ? "name" : "changed";
   const all = app.db
     .query<ListRow, []>(
-      `SELECT s.id, s.name, s.title, s.status, s.published_version_id AS publishedVersionId, v.number AS liveNumber,
+      `SELECT ${SITE_COLUMNS},
          coalesce((SELECT max(at) FROM activity WHERE site_id = s.id), s.created_at) AS changedAt
-       FROM sites s LEFT JOIN versions v ON v.id = s.published_version_id
+       FROM ${SITE_TABLES}
        ORDER BY ${sort === "name" ? "s.name" : "changedAt DESC, s.id DESC"}`,
     )
     .all();
@@ -66,10 +67,11 @@ ${list}`,
   );
 }
 
-const fileField = (app: App, error?: string) => html`<label>HTML file, up to ${formatBytes(maxUploadBytes(app.db))}
+// A browser never sends a chosen file back, so a form that was refused asks for it again.
+const fileField = (app: App, refused: boolean, error?: string) => html`<label>HTML file, up to ${formatBytes(maxUploadBytes(app.db))}
   <input type="file" name="file" accept=".html,.htm"></label>
 ${problem(error)}
-${error && html`<p class="hint">Choose the file again.</p>`}`;
+${refused && html`<p class="hint">Choose the file again.</p>`}`;
 
 export function newSiteView(
   status: number,
@@ -87,7 +89,7 @@ export function newSiteView(
   ${problem(errors.title)}
   <label>Address name, optional <span class="affix"><input name="name" value="${typed.name}" autocapitalize="none" spellcheck="false">.${app.config.baseDomain}</span></label>
   ${problem(errors.name)}
-  ${fileField(app, errors.file)}
+  ${fileField(app, status === 422, errors.file)}
   <button>Create site</button>
 </form>`,
   );
@@ -97,7 +99,7 @@ function versionRow(user: User, site: Site, v: Version): Html {
   const state = versionState(v, site.publishedVersionId);
   const act = `/sites/${site.id}/versions/${v.id}`;
   return html`<tr><td>v${v.number}</td><td class="wrap">${v.fileName}</td><td>${formatBytes(v.sizeBytes)}</td>
-<td>${v.uploadedBy}</td><td>${time(v.createdAt)}</td><td><span class="badge ${state}">${state}</span></td>
+<td>${v.uploadedBy}</td><td>${time(v.createdAt)}</td><td><span class="badge ${state}">${VERSION_LABELS[state]}</span></td>
 <td class="actions">
 ${can(user, "preview.create") && html`<form method="post" action="${act}/preview-link"><button>Preview link</button></form>`}
 ${state !== "live" && can(user, "version.publish") && html`<form method="post" action="${act}/publish"><button>${state === "earlier" ? "Restore" : "Publish"}</button></form>`}
@@ -135,17 +137,18 @@ ${preview && html`<section class="notice">
 <input readonly value="${preview.url}"></label>
 <a class="button" href="${preview.url}" target="_blank" rel="noopener noreferrer">Open preview</a>
 </section>`}
+${problem(extra.fileError)}
 <h2>Versions</h2>
 ${table(["Version", "File", "Size", "Uploaded by", "Uploaded", "State", ""], versions.map((v) => versionRow(user, site, v)))}
 ${can(user, "version.upload") && html`<h2>New version</h2>
 <form method="post" action="/sites/${site.id}/versions" enctype="multipart/form-data" class="stack">
-  ${fileField(app, extra.fileError)}
+  ${fileField(app, extra.fileError !== undefined)}
   <button>Upload</button>
 </form>`}
 <h2>Recent activity</h2>
 ${table(
   ["Time", "Person", "Action", "Detail"],
-  recent.map((a) => html`<tr><td>${time(a.at)}</td><td>${a.actorEmail}</td><td>${a.action}</td><td>${a.detail}</td></tr>`),
+  recent.map((a) => html`<tr><td>${time(a.at)}</td><td>${a.actorEmail}</td><td>${activityLabel(a.action)}</td><td>${a.detail}</td></tr>`),
 )}`,
   );
 }

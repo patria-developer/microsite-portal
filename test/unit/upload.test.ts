@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MB, checkUpload, formatBytes } from "../../src/rules/upload";
+import { HARD_MAX_UPLOAD_BYTES, MB, checkUpload, formatBytes, tooLargeMessage } from "../../src/rules/upload";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const big = new Uint8Array(MB + 1).fill(97);
@@ -22,4 +22,11 @@ test.each([
 
 test("sizes under a whole MB stay readable", () => {
   expect([formatBytes(12), formatBytes(2048), formatBytes(1.5 * MB)]).toEqual(["12 bytes", "2 KB", "1.5 MB"]);
+});
+
+test("at the highest limit the message does not say to have it raised", () => {
+  expect(tooLargeMessage(HARD_MAX_UPLOAD_BYTES)).toBe(
+    "This file is larger than the limit of 50 MB. Make it smaller, for example by linking large images from a public URL.",
+  );
+  expect(tooLargeMessage(HARD_MAX_UPLOAD_BYTES - MB)).toEndWith("or ask the portal owner to raise the limit in Settings.");
 });

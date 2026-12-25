@@ -3,7 +3,7 @@ import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { checkPassword } from "../rules/account";
 import { accountView, loginView } from "../views/account";
 import { unreadableFormPage } from "../views/messages";
-import { redirect, text, type Context } from "./context";
+import { change, redirect, text, type Context } from "./context";
 import { clearedCookie, createSession } from "./session";
 
 export const stylesheet = ({ app }: Context) =>
@@ -39,9 +39,10 @@ export function signOut({ app, sessionHash }: Context): Response {
   return redirect("/login", { "set-cookie": clearedCookie(app.config) });
 }
 
-export const accountPage = ({ user }: Context) => accountView(200, user!);
+export const accountPage = ({ url, user }: Context) => accountView(200, user!, undefined, url.searchParams.has("changed"));
 
-export async function changePassword({ app, req, user, sessionHash, address }: Context): Promise<Response> {
+export async function changePassword(ctx: Context): Promise<Response> {
+  const { app, req, user, sessionHash, address } = ctx;
   const body = await readForm(req, SMALL_FORM_BYTES);
   if (!body.ok) return unreadableFormPage(user);
   const next = text(body.form, "new_password");
@@ -56,12 +57,12 @@ export async function changePassword({ app, req, user, sessionHash, address }: C
   if (!check.ok) return accountView(422, user!, check.message);
 
   const hash = await Bun.password.hash(next);
-  const changed = write(app.db, () => {
-    if (findUser(app.db, user!.id)?.passwordHash !== user!.passwordHash) return false;
-    app.db.query("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, user!.id);
-    app.db.query("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?").run(user!.id, sessionHash);
-    logActivity(app.db, { actor: user!.email, action: "password-changed", detail: user!.email });
-    return true;
+  return change(ctx, (actor) => {
+    // Given a new password while the hashes were computed.
+    if (actor.passwordHash !== user!.passwordHash) return accountView(422, actor, "The current password is not right.");
+    app.db.query("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, actor.id);
+    app.db.query("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?").run(actor.id, sessionHash);
+    logActivity(app.db, { actor: actor.email, action: "password-changed", detail: actor.email });
+    return redirect("/account?changed=1");
   });
-  return changed ? redirect("/account") : accountView(422, user!, "The current password is not right.");
 }

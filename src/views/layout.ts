@@ -35,7 +35,10 @@ ${content}
 
 /** UTC, and it says so. */
 export function time(seconds: number): Html {
-  const iso = new Date(seconds * 1000).toISOString();
+  const date = new Date(seconds * 1000);
+  // A stored time that is not a number must not take the whole page down.
+  if (Number.isNaN(date.getTime())) return html`unknown`;
+  const iso = date.toISOString();
   return html`<time datetime="${iso}">${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC</time>`;
 }
 

@@ -1,13 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { handleAdmin } from "./admin/router";
 import { SignInLimit } from "./admin/signInLimit";
 import { SettingsError, dataDirOf, loadConfig, ownerProblems, type Config, type Env } from "./config";
-import { databasePath, findSiteByName, hasOwner, nowSeconds, openDatabase, write } from "./db";
+import { findSiteByName, hasOwner, nowSeconds, openDatabase, ownerExists, write } from "./db";
 import { checkEmail } from "./rules/account";
 import { classifyHost } from "./rules/hosts";
-import { serveSite } from "./sites/serve";
+import { NOSNIFF, serveSite } from "./sites/serve";
 
 export type App = {
   config: Config;
@@ -26,7 +25,7 @@ async function createApp(env: Env): Promise<App> {
     config = loadConfig(env);
   } catch (e) {
     // On a first start, name the owner settings in the same message.
-    if (e instanceof SettingsError && !existsSync(databasePath(dataDirOf(env)))) {
+    if (e instanceof SettingsError && !ownerExists(dataDirOf(env))) {
       throw new SettingsError([...e.problems, ...ownerProblems(env)]);
     }
     throw e;
@@ -66,7 +65,7 @@ async function createOwner(db: Database, env: Env): Promise<void> {
 }
 
 const plain = (status: number, text: string) =>
-  new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...NOSNIFF } });
 
 /** Paths for the proxy and the container. Anything forwarded for a visitor carries X-Forwarded-For. */
 function internal(app: App, req: Request, url: URL): Response {

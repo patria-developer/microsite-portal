@@ -19,6 +19,8 @@ visitor / team member
 
 Everything the portal keeps is in one data folder. That folder is the whole backup.
 
+The admin pages are HTML built on the server, with one stylesheet and no script in the browser. Every button is a form that posts and redirects, and filters are links.
+
 ## Addresses
 
 The portal looks at the address of a request before anything else, and there are only three kinds:
@@ -77,7 +79,7 @@ Database changes are numbered files in `src/migrations`, applied in order at sta
 | publish, restore | no | no | no | yes | yes |
 | take a site offline or put it back, delete a site, manage the team, change settings | no | no | no | no | yes |
 
-`src/admin/routes.ts` lists every admin address with the permission it needs. The router checks that list before it calls anything, and the account is read again on every request, so a removed member or a changed permission counts from the next click.
+`src/admin/routes.ts` lists every admin address with the permission it needs. The router checks that list before it calls anything, and the account is read again on every request, so a removed member or a changed permission counts from the next click. A change checks once more inside its transaction: someone who is removed or loses a permission while their upload is still arriving does not get it stored.
 
 ## What an upload must be
 

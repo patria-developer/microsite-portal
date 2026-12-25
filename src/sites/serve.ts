@@ -5,7 +5,7 @@ import { siteState } from "../rules/state";
 import { html } from "../views/html";
 
 const PREVIEW_PREFIX = "/__preview/";
-const NOSNIFF = { "x-content-type-options": "nosniff" };
+export const NOSNIFF = { "x-content-type-options": "nosniff" };
 const PREVIEW_HEADERS = { "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer" };
 
 function notFound(message: string): Response {

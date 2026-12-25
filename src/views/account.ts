@@ -15,13 +15,14 @@ export const loginView = (status: number, email = "", error?: string) =>
 </form>`,
   );
 
-export const accountView = (status: number, user: User, error?: string) =>
+export const accountView = (status: number, user: User, error?: string, changed = false) =>
   page(
     status,
     user,
     "Account",
     html`<p>${user.email}</p>
 <h2>Change password</h2>
+${changed && html`<p class="notice" role="status">Your password was changed.</p>`}
 ${problem(error)}
 <form method="post" action="/account/password" class="stack">
   <label>Current password <input type="password" name="current_password" autocomplete="current-password" required></label>

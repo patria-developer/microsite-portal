@@ -30,3 +30,13 @@ describe("SignInLimit", () => {
     expect(message(limit.take("a", 901))).toBe("Too many failed sign-ins. Try again in 10 minutes.");
   });
 });
+
+test("old entries of other addresses are dropped as new ones arrive", () => {
+  const limit = new SignInLimit();
+  const size = () => (limit as unknown as { failures: Map<string, unknown> }).failures.size;
+  limit.take("a", 0);
+  limit.take("b", 1);
+  expect(size()).toBe(2);
+  limit.take("c", 901);
+  expect(size()).toBe(1);
+});

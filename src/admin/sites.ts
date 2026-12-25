@@ -10,8 +10,8 @@ import {
   nowSeconds,
   siteDir,
   versionPath,
-  write,
   type Site,
+  type User,
 } from "../db";
 import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { PREVIEW_LINK_HOURS, signPreviewToken } from "../rules/previewLink";
@@ -21,7 +21,7 @@ import { checkUpload, tooLargeMessage } from "../rules/upload";
 import { notFoundPage, unreadableFormPage } from "../views/messages";
 import { deleteSiteView, newSiteView, siteListView, siteView } from "../views/sites";
 import type { App } from "../server";
-import { redirect, text, type Context } from "./context";
+import { change, redirect, text, type Context } from "./context";
 
 const MAX_TITLE = 100;
 const MAX_FILE_NAME = 200;
@@ -79,23 +79,27 @@ function insertVersion(app: App, site: { id: number }, upload: Upload, actor: st
 }
 
 /** A change that writes a version file. When it fails, neither the row nor a partial file stays. */
-function writeWithFile<T>(app: App, change: (undo: Undo) => T): T {
+function changeWithFile(ctx: Context, run: (actor: User, undo: Undo) => Response): Response {
   const undo: Undo = [];
   try {
-    return write(app.db, () => change(undo));
+    return change(ctx, (actor) => run(actor, undo));
   } catch (e) {
     for (const step of undo.reverse()) {
       try {
         step();
-      } catch {
-        // Nothing of ours was left there.
+      } catch (left) {
+        // Not there means the write never got that far. Anything else leaves something behind.
+        if ((left as NodeJS.ErrnoException).code !== "ENOENT") {
+          console.error(`A failed upload left something behind: ${(left as Error).message}`);
+        }
       }
     }
     throw e;
   }
 }
 
-export async function createSite({ app, req, user }: Context): Promise<Response> {
+export async function createSite(ctx: Context): Promise<Response> {
+  const { app, req, user } = ctx;
   const read = await readUpload(app, req);
   if (!read) return unreadableFormPage(user);
   const { form, upload, problem } = read;
@@ -103,7 +107,7 @@ export async function createSite({ app, req, user }: Context): Promise<Response>
 
   const title = text(form, "title").trim();
   const wanted = text(form, "name");
-  const result = writeWithFile(app, (undo) => {
+  return changeWithFile(ctx, (actor, undo) => {
     const errors: { title?: string; name?: string; file?: string } = {};
     if (!title || [...title].length > MAX_TITLE) errors.title = `Enter a title of 1 to ${MAX_TITLE} characters.`;
     const isTaken = (name: string) => isNameTaken(app.db, name);
@@ -115,31 +119,30 @@ export async function createSite({ app, req, user }: Context): Promise<Response>
       else errors.name = check.message;
     }
     if (problem) errors.file = problem;
-    if (Object.keys(errors).length) return { errors };
+    if (Object.keys(errors).length) return newSiteView(422, app, actor, { title: text(form, "title"), name: wanted, errors });
 
     const id = Number(
       app.db.query("INSERT INTO sites (name, title, status, created_at) VALUES (?, ?, 'online', ?)").run(name, title, nowSeconds())
         .lastInsertRowid,
     );
-    insertVersion(app, { id }, upload!, user!.email, undo);
-    logActivity(app.db, { actor: user!.email, action: "site-created", site: { id, name }, detail: "v1" });
-    return { id };
+    insertVersion(app, { id }, upload!, actor.email, undo);
+    logActivity(app.db, { actor: actor.email, action: "site-created", site: { id, name }, detail: "v1" });
+    return redirect(`/sites/${id}`);
   });
-  if ("errors" in result) return newSiteView(422, app, user!, { title: text(form, "title"), name: wanted, errors: result.errors! });
-  return redirect(`/sites/${result.id}`);
 }
 
-export async function uploadVersion({ app, req, user, params }: Context): Promise<Response> {
+export async function uploadVersion(ctx: Context): Promise<Response> {
+  const { app, req, user, params } = ctx;
   if (!findSite(app.db, params.id!)) return notFoundPage(user);
   const read = await readUpload(app, req);
   if (!read) return unreadableFormPage(user);
 
-  return writeWithFile(app, (undo) => {
+  return changeWithFile(ctx, (actor, undo) => {
     const site = findSite(app.db, params.id!);
-    if (!site) return notFoundPage(user);
-    if (read.problem) return siteView(422, app, user!, site, { fileError: read.problem });
-    const number = insertVersion(app, site, read.upload!, user!.email, undo);
-    logActivity(app.db, { actor: user!.email, action: "version-uploaded", site, detail: `v${number}` });
+    if (!site) return notFoundPage(actor);
+    if (read.problem) return siteView(422, app, actor, site, { fileError: read.problem });
+    const number = insertVersion(app, site, read.upload!, actor.email, undo);
+    logActivity(app.db, { actor: actor.email, action: "version-uploaded", site, detail: `v${number}` });
     return redirect(`/sites/${site.id}`);
   });
 }
@@ -151,43 +154,46 @@ function siteAndVersion(app: App, params: Context["params"]) {
   return version ? { site: site!, version } : null;
 }
 
-export function createPreviewLink({ app, params, user }: Context): Response {
-  return write(app.db, () => {
+export function createPreviewLink(ctx: Context): Response {
+  const { app, params } = ctx;
+  return change(ctx, (actor) => {
     const found = siteAndVersion(app, params);
-    if (!found) return notFoundPage(user);
+    if (!found) return notFoundPage(actor);
     const { site, version } = found;
     const expiresAt = nowSeconds() + PREVIEW_LINK_HOURS * 3600;
     const token = signPreviewToken(app.previewKey, { versionId: version.id, expiresAt });
-    logActivity(app.db, { actor: user!.email, action: "preview-link-created", site, detail: `v${version.number}` });
+    logActivity(app.db, { actor: actor.email, action: "preview-link-created", site, detail: `v${version.number}` });
     const url = `${siteOrigin(app.config, site.name)}/__preview/${token}`;
-    return siteView(200, app, user!, site, { preview: { url, expiresAt, number: version.number } });
+    return siteView(200, app, actor, site, { preview: { url, expiresAt, number: version.number } });
   });
 }
 
-export function publishVersion({ app, params, user }: Context): Response {
-  return write(app.db, () => {
+export function publishVersion(ctx: Context): Response {
+  const { app, params } = ctx;
+  return change(ctx, (actor) => {
     const found = siteAndVersion(app, params);
-    if (!found) return notFoundPage(user);
+    if (!found) return notFoundPage(actor);
     const { site, version } = found;
     const state = versionState(version, site.publishedVersionId);
     if (state !== "live") {
       app.db.query("UPDATE sites SET published_version_id = ? WHERE id = ?").run(version.id, site.id);
       app.db.query("UPDATE versions SET published_at = coalesce(published_at, ?) WHERE id = ?").run(nowSeconds(), version.id);
       const action = state === "earlier" ? "restored" : "published";
-      logActivity(app.db, { actor: user!.email, action, site, detail: `v${version.number}` });
+      logActivity(app.db, { actor: actor.email, action, site, detail: `v${version.number}` });
     }
     return redirect(`/sites/${site.id}`);
   });
 }
 
-function setStatus({ app, params, user }: Context, status: Site["status"]): Response {
-  return write(app.db, () => {
+function setStatus(ctx: Context, status: Site["status"]): Response {
+  const { app, params } = ctx;
+  return change(ctx, (actor) => {
     const site = findSite(app.db, params.id!);
-    if (!site) return notFoundPage(user);
+    if (!site) return notFoundPage(actor);
     if ((siteState(site) === "offline") !== (status === "offline")) {
       app.db.query("UPDATE sites SET status = ? WHERE id = ?").run(status, site.id);
       const action = status === "offline" ? "site-taken-offline" : "site-put-online";
-      logActivity(app.db, { actor: user!.email, action, site });
+      logActivity(app.db, { actor: actor.email, action, site });
     }
     return redirect(`/sites/${site.id}`);
   });
@@ -200,20 +206,23 @@ export function confirmDelete({ app, params, user }: Context): Response {
   return site ? deleteSiteView(user!, site) : notFoundPage(user);
 }
 
-export function deleteSite({ app, params, user }: Context): Response {
-  const site = write(app.db, () => {
+export function deleteSite(ctx: Context): Response {
+  const { app, params } = ctx;
+  let removed = null as Site | null;
+  const answer = change(ctx, (actor) => {
     const found = findSite(app.db, params.id!);
-    if (!found) return null;
+    if (!found) return notFoundPage(actor);
     app.db.query("DELETE FROM sites WHERE id = ?").run(found.id);
-    logActivity(app.db, { actor: user!.email, action: "site-deleted", site: found });
-    return found;
+    logActivity(app.db, { actor: actor.email, action: "site-deleted", site: found });
+    removed = found;
+    return redirect("/");
   });
-  if (!site) return notFoundPage(user);
-  const folder = siteDir(app.config.dataDir, site.id);
+  if (!removed) return answer;
+  const folder = siteDir(app.config.dataDir, removed.id);
   try {
     rmSync(folder, { recursive: true, force: true });
   } catch (e) {
     console.error(`The site is deleted, but its folder could not be removed: ${folder} (${(e as Error).message})`);
   }
-  return redirect("/");
+  return answer;
 }

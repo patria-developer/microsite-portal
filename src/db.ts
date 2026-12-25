@@ -19,23 +19,27 @@ export type Version = {
 };
 export type Activity = { at: number; actorEmail: string; action: string; siteId: number | null; siteName: string | null; detail: string };
 
-export const ACTIVITY_ACTIONS = [
-  "signed-in",
-  "site-created",
-  "version-uploaded",
-  "preview-link-created",
-  "published",
-  "restored",
-  "site-taken-offline",
-  "site-put-online",
-  "site-deleted",
-  "member-added",
-  "member-changed",
-  "member-removed",
-  "limit-changed",
-  "password-changed",
-] as const;
-export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+/** The codes the log stores, each with the words the pages show for it. */
+export const ACTIVITY_LABELS = {
+  "signed-in": "Signed in",
+  "site-created": "Created the site",
+  "version-uploaded": "Uploaded a version",
+  "preview-link-created": "Created a preview link",
+  published: "Published",
+  restored: "Restored",
+  "site-taken-offline": "Took the site offline",
+  "site-put-online": "Put the site online",
+  "site-deleted": "Deleted the site",
+  "member-added": "Added a member",
+  "member-changed": "Changed a member's permissions",
+  "member-removed": "Removed a member",
+  "limit-changed": "Changed the upload limit",
+  "password-changed": "Changed a password",
+} as const;
+export type ActivityAction = keyof typeof ACTIVITY_LABELS;
+export const isActivityAction = (code: string): code is ActivityAction => Object.hasOwn(ACTIVITY_LABELS, code);
+/** A code this version does not know is shown as it is. */
+export const activityLabel = (code: string): string => (isActivityAction(code) ? ACTIVITY_LABELS[code] : code);
 
 export const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
@@ -108,9 +112,26 @@ export const listUsers = (db: Database): User[] =>
   db.query<UserRow, []>("SELECT * FROM users ORDER BY role = 'owner' DESC, email").all().map(toUser);
 export const hasOwner = (db: Database): boolean => db.query("SELECT 1 FROM users WHERE role = 'owner'").get() !== null;
 
-const SITE = "SELECT id, name, title, status, published_version_id AS publishedVersionId FROM sites";
-export const findSite = (db: Database, id: number) => db.query<Site, [number]>(`${SITE} WHERE id = ?`).get(id);
-export const findSiteByName = (db: Database, name: string) => db.query<Site, [string]>(`${SITE} WHERE name = ?`).get(name);
+/** Looks without creating or migrating anything: no database, or one without its tables, has no owner. */
+export function ownerExists(dataDir: string): boolean {
+  try {
+    const db = new Database(databasePath(dataDir), { readonly: true });
+    try {
+      return hasOwner(db);
+    } finally {
+      db.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
+// The published version comes from its own row: when that row is missing, nothing is published.
+export const SITE_COLUMNS = "s.id, s.name, s.title, s.status, v.id AS publishedVersionId, v.number AS liveNumber";
+export const SITE_TABLES = "sites s LEFT JOIN versions v ON v.id = s.published_version_id AND v.site_id = s.id";
+const SITE = `SELECT ${SITE_COLUMNS} FROM ${SITE_TABLES}`;
+export const findSite = (db: Database, id: number) => db.query<Site, [number]>(`${SITE} WHERE s.id = ?`).get(id);
+export const findSiteByName = (db: Database, name: string) => db.query<Site, [string]>(`${SITE} WHERE s.name = ?`).get(name);
 export const isNameTaken = (db: Database, name: string): boolean => findSiteByName(db, name) !== null;
 
 const VERSION = `SELECT id, site_id AS siteId, number, file_name AS fileName, size_bytes AS sizeBytes, sha256,

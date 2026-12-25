@@ -90,3 +90,15 @@ test("a start that failed leaves no owner, and once one exists the owner setting
     const again = await startPortal({ dataDir });
     await again.stop();
   }));
+
+test("second failed first start still names both", () =>
+  inTempDir(async (dataDir) => {
+    await expect(startPortal({ dataDir, env: { OWNER_PASSWORD: "short" } })).rejects.toThrow("OWNER_PASSWORD");
+    const second = startPortal({ dataDir, env: { OWNER_PASSWORD: "short", BASE_DOMAIN: "https://x" } });
+    await expect(second).rejects.toThrow(/BASE_DOMAIN[\s\S]*OWNER_PASSWORD/);
+    // Once there is an owner, only the other setting is named.
+    await (await startPortal({ dataDir })).stop();
+    const later = await startPortal({ dataDir, env: { OWNER_PASSWORD: "short", BASE_DOMAIN: "https://x" } }).catch((e: Error) => e.message);
+    expect(later).toContain("BASE_DOMAIN");
+    expect(later).not.toContain("OWNER_PASSWORD");
+  }));

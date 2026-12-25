@@ -1,9 +1,6 @@
 /** Markup that is already safe. Only the html tag makes it. */
 export class Html {
   constructor(readonly text: string) {}
-  toString() {
-    return this.text;
-  }
 }
 
 export type Value = Html | string | number | boolean | null | undefined | Value[];
