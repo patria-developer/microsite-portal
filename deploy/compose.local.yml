@@ -1,0 +1,19 @@
+# For one machine without public DNS. Put OWNER_EMAIL and OWNER_PASSWORD in deploy/.env (see
+# .env.example); BASE_DOMAIN is set here. Run from the repository root:
+#   docker compose -f deploy/compose.yml -f deploy/compose.local.yml up -d --build
+# Then open https://portal.localhost:4443 (the certificate comes from Caddy's own local authority).
+# Plain HTTP on 4480 redirects to port 443, not 4443: open the HTTPS address directly.
+name: microsite-portal-local
+
+services:
+  app:
+    environment:
+      BASE_DOMAIN: localhost
+      PUBLIC_PORT: "4443"
+
+  caddy:
+    ports: !override
+      - "127.0.0.1:4480:80"
+      - "127.0.0.1:4443:443"
+    volumes:
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro

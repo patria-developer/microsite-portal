@@ -1,0 +1,15 @@
+{
+	on_demand_tls {
+		ask http://app:4400/internal/tls-allow
+	}
+	servers {
+		max_header_size 1MiB
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy app:4400
+}
