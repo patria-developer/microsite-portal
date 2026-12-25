@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { MB, checkUpload } from "../../src/rules/upload";
-import { html } from "../../src/views/html";
+import { html } from "../../src/http/html";
 import { startPortal, type Portal, type Req } from "../http/harness";
 import { all, expectFilesToMatchRows, form, liveSite, snapshot, type Made } from "../http/helpers";
 import { sized, uploadBodies, uploads } from "./corpus";

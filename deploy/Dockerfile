@@ -1,8 +1,9 @@
 FROM oven/bun:1.4.3-alpine
 
-# No install step: the portal uses only what is built into Bun.
 WORKDIR /app
-COPY package.json ./
+# Only what the pages are built from, in the versions of the lock file.
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
 COPY src ./src
 
 # A new volume takes the owner of this folder. Without it the first start cannot write.

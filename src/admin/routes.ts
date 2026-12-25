@@ -1,6 +1,7 @@
 import type { Action } from "../rules/permissions";
-import { accountPage, changePassword, loginForm, signIn, signOut, stylesheet } from "./account";
-import { activityList } from "./activity";
+import { accountPage, changePassword, loginForm, signIn, signOut } from "./account";
+import { activityList, kit } from "./activity";
+import { assetHandlers } from "./assets";
 import type { Context } from "./context";
 import { changeLimit, settings } from "./settings";
 import * as sites from "./sites";
@@ -18,7 +19,7 @@ const post = (pattern: string, action: Route["action"], handler: Route["handler"
 
 /** Every admin entry point. The first pattern that fits wins, so fixed paths come before ids. */
 export const routes: Route[] = [
-  get("/assets/app.css", "public", stylesheet),
+  ...assetHandlers.map((asset) => get(asset.pattern, "public", asset.handler)),
   get("/login", "public", loginForm),
   post("/login", "public", signIn),
   post("/logout", "public", signOut),
@@ -40,6 +41,7 @@ export const routes: Route[] = [
   get("/settings", "settings.manage", settings),
   post("/settings", "settings.manage", changeLimit),
   get("/activity", "activity.view", activityList),
+  get("/kit", "activity.view", kit),
   get("/account", "account.password", accountPage),
   post("/account/password", "account.password", changePassword),
 ];

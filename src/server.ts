@@ -7,6 +7,7 @@ import { findSiteByName, hasOwner, nowSeconds, openDatabase, ownerExists, write 
 import { checkEmail } from "./rules/account";
 import { classifyHost } from "./rules/hosts";
 import { NOSNIFF, serveSite } from "./sites/serve";
+import { loadAssets, type Assets } from "./ui/assets";
 
 export type App = {
   config: Config;
@@ -15,7 +16,8 @@ export type App = {
   signInLimit: SignInLimit;
   /** Checked against when the email is unknown, so both take as long. */
   dummyHash: string;
-  stylesheet: string;
+  /** The script, the stylesheet and the fonts of the pages. */
+  assets: Assets;
 };
 
 /** Settings, database, first owner: everything that can fail happens before the port opens. */
@@ -30,6 +32,7 @@ async function createApp(env: Env): Promise<App> {
     }
     throw e;
   }
+  const assets = await loadAssets(env.NODE_ENV === "development");
   const db = openDatabase(config.dataDir);
   try {
     if (!hasOwner(db)) await createOwner(db, env);
@@ -41,7 +44,7 @@ async function createApp(env: Env): Promise<App> {
       previewKey: Buffer.from(key, "hex"),
       signInLimit: new SignInLimit(),
       dummyHash: await Bun.password.hash(randomBytes(32).toString("hex")),
-      stylesheet: await Bun.file(`${import.meta.dir}/assets/app.css`).text(),
+      assets,
     };
   } catch (e) {
     db.close();

@@ -17,15 +17,25 @@ export function tooLargeMessage(maxBytes: number): string {
   return `This file is larger than the limit of ${formatBytes(maxBytes)}. Make it smaller, for example by linking large images from a public URL${raise}.`;
 }
 
-export function checkUpload(file: { name: string; bytes: Uint8Array } | null, limits: { maxBytes: number }): UploadCheck {
-  const refuse = (code: UploadProblem, message: string): UploadCheck => ({ ok: false, code, message });
+/** A form takes one file; said when several are dropped on it at once. */
+export const ONE_FILE_MESSAGE = "Drop one file at a time.";
 
+const refuse = (code: UploadProblem, message: string): UploadCheck => ({ ok: false, code, message });
+
+/** What can be told from the name and the size alone, so that a browser can say it without reading the file. */
+export function checkChosenFile(file: { name: string; size: number } | null, limits: { maxBytes: number }): UploadCheck {
   // A browser sends a nameless, empty part when nothing was chosen.
   if (!file || !file.name) return refuse("missing", "Choose an HTML file to upload.");
-  const { name, bytes } = file;
-  if (!/\.html?$/i.test(name)) return refuse("not-html-name", `Upload one .html file. “${name}” is not an .html file.`);
-  if (bytes.length === 0) return refuse("empty", "This file is empty. Export the page again and upload it.");
-  if (bytes.length > limits.maxBytes) return refuse("too-large", tooLargeMessage(limits.maxBytes));
+  if (!/\.html?$/i.test(file.name)) return refuse("not-html-name", `Upload one .html file. “${file.name}” is not an .html file.`);
+  if (file.size === 0) return refuse("empty", "This file is empty. Export the page again and upload it.");
+  if (file.size > limits.maxBytes) return refuse("too-large", tooLargeMessage(limits.maxBytes));
+  return { ok: true };
+}
+
+export function checkUpload(file: { name: string; bytes: Uint8Array } | null, limits: { maxBytes: number }): UploadCheck {
+  const chosen = checkChosenFile(file && { name: file.name, size: file.bytes.length }, limits);
+  if (!chosen.ok) return chosen;
+  const { bytes } = file!;
 
   const notUtf8 = () => refuse("not-utf8", "This file is not saved as UTF-8 text. Save it as UTF-8 and upload it again.");
   if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return notUtf8();

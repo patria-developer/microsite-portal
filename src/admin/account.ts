@@ -1,15 +1,12 @@
 import { findUser, findUserByEmail, logActivity, nowSeconds, write } from "../db";
 import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { checkPassword } from "../rules/account";
-import { accountView, loginView } from "../views/account";
-import { unreadableFormPage } from "../views/messages";
+import { unreadableFormPage } from "../ui/messages";
 import { change, redirect, text, type Context } from "./context";
+import { accountView, loginPage } from "./pages";
 import { clearedCookie, createSession } from "./session";
 
-export const stylesheet = ({ app }: Context) =>
-  new Response(app.stylesheet, { headers: { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache" } });
-
-export const loginForm = ({ user }: Context) => (user ? redirect("/") : loginView(200));
+export const loginForm = ({ app, user }: Context) => (user ? redirect("/") : loginPage(200, app));
 
 export async function signIn({ app, req, address }: Context): Promise<Response> {
   const body = await readForm(req, SMALL_FORM_BYTES);
@@ -17,7 +14,7 @@ export async function signIn({ app, req, address }: Context): Promise<Response> 
   const email = text(body.form, "email").trim();
 
   const attempt = app.signInLimit.take(address, nowSeconds());
-  if (!attempt.ok) return loginView(429, email, attempt.message);
+  if (!attempt.ok) return loginPage(429, app, email, attempt.message);
   const user = findUserByEmail(app.db, email);
   const right = await Bun.password.verify(text(body.form, "password"), user?.passwordHash ?? app.dummyHash);
   const cookie =
@@ -29,7 +26,7 @@ export async function signIn({ app, req, address }: Context): Promise<Response> 
           return createSession(app, user.id);
         })
       : null;
-  if (!cookie) return loginView(401, email, "Wrong email or password.");
+  if (!cookie) return loginPage(401, app, email, "Wrong email or password.");
   attempt.giveBack();
   return redirect("/", { "set-cookie": cookie });
 }

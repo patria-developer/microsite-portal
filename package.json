@@ -3,14 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "echo 'Dev owner: owner@example.com / dev-password-123' && BASE_DOMAIN=localhost PUBLIC_SCHEME=http PUBLIC_PORT=4400 OWNER_EMAIL=owner@example.com OWNER_PASSWORD=dev-password-123 bun --max-http-header-size=1048576 --watch src/main.ts",
-    "start": "bun --max-http-header-size=1048576 src/main.ts",
+    "dev": "echo 'Dev owner: owner@example.com / dev-password-123' && NODE_ENV=development BASE_DOMAIN=localhost PUBLIC_SCHEME=http PUBLIC_PORT=4400 OWNER_EMAIL=owner@example.com OWNER_PASSWORD=dev-password-123 bun --max-http-header-size=1048576 --watch src/main.ts",
+    "start": "NODE_ENV=production bun --max-http-header-size=1048576 src/main.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check": "bun run typecheck && bun test"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

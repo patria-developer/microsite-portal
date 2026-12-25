@@ -2,7 +2,8 @@ import type { App } from "../server";
 import { findSiteByName, findVersion, nowSeconds, versionPath, type Version } from "../db";
 import { readPreviewToken } from "../rules/previewLink";
 import { siteState } from "../rules/state";
-import { html } from "../views/html";
+import { html } from "../http/html";
+import { holds } from "../http/etag";
 
 const PREVIEW_PREFIX = "/__preview/";
 export const NOSNIFF = { "x-content-type-options": "nosniff" };
@@ -45,8 +46,7 @@ async function published(app: App, req: Request, name: string): Promise<Response
   const file = version && (await storedFile(app, version));
   if (!file) return noSite();
   const headers = htmlHeaders({ "cache-control": "no-cache", etag: `"${version.sha256}"` });
-  const known = (req.headers.get("if-none-match") ?? "").split(",").map((t) => t.trim().replace(/^W\//, ""));
-  return known.includes(headers.etag) ? new Response(null, { status: 304, headers }) : new Response(file, { headers });
+  return holds(req, headers.etag) ? new Response(null, { status: 304, headers }) : new Response(file, { headers });
 }
 
 export async function serveSite(app: App, req: Request, url: URL, name: string): Promise<Response> {

@@ -81,7 +81,8 @@ export async function liveSite(p: Portal, name = freshName("live")): Promise<Mad
 export async function getPage(p: Portal, path: string, who: { cookie: string } = p.owner): Promise<string> {
   const res = await p.admin(path, { cookie: who.cookie });
   expect(res.status).toBe(200);
-  return res.text();
+  // Without the block the script reads, so that no test passes on the data alone.
+  return (await res.text()).replace(/<script type="application\/json" id="page-data">[\s\S]*?<\/script>/, "");
 }
 
 /** Sends bytes as they are: fetch would tidy the path and the Host first. */

@@ -2,7 +2,8 @@ import { adminOrigin } from "../config";
 import { ID_PATTERN } from "../rules/ids";
 import { can } from "../rules/permissions";
 import type { App } from "../server";
-import { messagePage, notFoundPage, refusedPage, serverErrorPage } from "../views/messages";
+import { withTheme } from "../ui/render";
+import { messagePage, notFoundPage, refusedPage, serverErrorPage } from "../ui/messages";
 import { redirect } from "./context";
 import { routes, type Route } from "./routes";
 import { readSession } from "./session";
@@ -70,7 +71,10 @@ async function dispatch(app: App, req: Request, url: URL, socketAddress: string)
   return handler({ app, req, url, action, user, sessionHash: session?.sessionHash ?? null, params, address });
 }
 
-export async function handleAdmin(app: App, req: Request, url: URL, socketAddress: string): Promise<Response> {
+export const handleAdmin = (app: App, req: Request, url: URL, socketAddress: string): Promise<Response> =>
+  withTheme(req, () => answer(app, req, url, socketAddress));
+
+async function answer(app: App, req: Request, url: URL, socketAddress: string): Promise<Response> {
   let response: Response;
   try {
     response = await dispatch(app, req, url, socketAddress);

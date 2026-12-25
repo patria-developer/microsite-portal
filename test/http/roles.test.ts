@@ -36,7 +36,10 @@ const REFUSAL: Record<string, string> = {
 
 // Each route with its action from docs/architecture.md, written out on purpose: the matrix below must not take an action from the code it tests.
 const TABLE: Record<string, Action | "public"> = {
+  "GET /assets/app.js": "public",
   "GET /assets/app.css": "public",
+  "GET /assets/archivo-latin.woff2": "public",
+  "GET /assets/archivo-latin-ext.woff2": "public",
   "GET /login": "public",
   "POST /login": "public",
   "POST /logout": "public",
@@ -58,6 +61,7 @@ const TABLE: Record<string, Action | "public"> = {
   "GET /settings": "settings.manage",
   "POST /settings": "settings.manage",
   "GET /activity": "activity.view",
+  "GET /kit": "activity.view",
   "GET /account": "account.password",
   "POST /account/password": "account.password",
 };
@@ -196,7 +200,7 @@ test("only the buttons a person may use are shown", async () => {
   const site = await liveSite(p);
   await publish(p, site, await addVersion(p, site, "v2"));
   await addVersion(p, site, "v3");
-  const buttons = ["Preview link", ">Publish<", ">Restore<", "Take offline", ">Delete<", "New version", 'href="/team"', 'href="/settings"'];
+  const buttons = ["Preview link", ">Publish<", ">Restore<", "Take offline", ">Delete<", 'encType="multipart/form-data"', 'href="/team"', 'href="/settings"'];
   const shown = async (name: ActorName) => {
     const page = await getPage(p, `/sites/${site.id}`, actors[name]!);
     const list = await getPage(p, "/", actors[name]!);
@@ -205,9 +209,9 @@ test("only the buttons a person may use are shown", async () => {
   const anonymous = await p.admin("/");
   expect([anonymous.status, await anonymous.text()]).toEqual([303, ""]);
   expect(await shown("none")).toEqual([]);
-  expect(await shown("prepare")).toEqual(["New site", "Preview link", "New version"]);
+  expect(await shown("prepare")).toEqual(["New site", "Preview link", 'encType="multipart/form-data"']);
   expect(await shown("publish")).toEqual(["Preview link", ">Publish<", ">Restore<"]);
-  expect(await shown("both")).toEqual(["New site", "Preview link", ">Publish<", ">Restore<", "New version"]);
+  expect(await shown("both")).toEqual(["New site", "Preview link", ">Publish<", ">Restore<", 'encType="multipart/form-data"']);
   expect(await shown("owner")).toEqual(["New site", ...buttons]);
   expect(one<{ n: number }>(p, "SELECT count(*) AS n FROM users WHERE role = 'owner'").n).toBe(1);
 });

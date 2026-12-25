@@ -1,0 +1,294 @@
+/* The look: signage. A site is a place with a sign on it. A live site is a lit plate, a site that
+   was never published is an unlit outline, an offline site is hatched. One family, Archivo, whose
+   width axis lets a long address get narrower instead of being cut. No shadows, no gradients as
+   decoration, no inline styles (the Content-Security-Policy forbids them). */
+
+@font-face { font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%; src: url("/assets/archivo-latin.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%; src: url("/assets/archivo-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
+:root {
+  color-scheme: light;
+  --paper: #ffffff; --ground: #eef2ef; --ink: #0f2422; --ink-2: #47605c; --line: #d5deda;
+  --lit: #ffc421; --lit-deep: #eaae00; --on-lit: #0f2422;
+  --live: #0a7f45; --stop: #c8321e; --link: #1746d1;
+  --bar: #0f2422; --on-bar: #eef4f1; --on-bar-2: #a9bdb8;
+  --r-s: 6px; --r-m: 10px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0e2321; --ground: #0a1a19; --ink: #eef4f1; --ink-2: #a3b8b3; --line: #264441;
+  --live: #4ade8b; --stop: #ff8a75; --link: #9bb8ff;
+  --bar: #071312; --on-bar: #eef4f1; --on-bar-2: #a3b8b3;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0e2321; --ground: #0a1a19; --ink: #eef4f1; --ink-2: #a3b8b3; --line: #264441;
+    --live: #4ade8b; --stop: #ff8a75; --link: #9bb8ff;
+    --bar: #071312; --on-bar: #eef4f1; --on-bar-2: #a3b8b3;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 420 16px/1.5 "Archivo", system-ui, sans-serif; font-stretch: 100%; }
+#root { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); }
+h1, h2, h3, p, ul, ol, figure, form { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a { color: var(--link); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: var(--r-s); }
+time { font-variant-numeric: tabular-nums; }
+.quiet { color: var(--ink-2); }
+
+/* Type. Four sizes of text and the plate. */
+.t-page { font-size: 28px; line-height: 1.2; font-weight: 720; font-stretch: 108%; letter-spacing: -0.01em; }
+.t-part { font-size: 20px; line-height: 1.3; font-weight: 680; }
+.t-small { font-size: 14px; line-height: 1.45; }
+
+/* The bar */
+.bar { background: var(--bar); color: var(--on-bar); display: flex; align-items: stretch; gap: var(--s5); padding: 0 var(--s6); min-height: 60px; }
+.mark { align-self: center; background: var(--lit); color: var(--on-lit); font-weight: 800; font-stretch: 112%; padding: 5px 12px 4px; border-radius: var(--r-s); text-decoration: none; }
+.bar nav { display: flex; }
+.bar nav a { display: flex; align-items: center; padding: 4px var(--s4) 0; color: var(--on-bar-2); text-decoration: none; font-weight: 560; border-bottom: 4px solid transparent; }
+.bar nav a:hover { color: var(--on-bar); }
+.bar nav a[aria-current="page"] { color: var(--on-bar); border-bottom-color: var(--lit); }
+/* The end of the bar takes what is left; a long address is cut there and said in full on hover. */
+.bar-end { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--s4); }
+.bar-end .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-end form { flex: none; }
+.bar-end a, .bar-end .who { color: var(--on-bar-2); text-decoration: none; }
+.bar-end a:hover, .bar-end a[aria-current="page"] { color: var(--on-bar); }
+.bar .btn { border-color: #3b5552; color: var(--on-bar); background: transparent; min-height: 36px; padding: 0 var(--s3); }
+.bar .btn:hover { border-color: var(--on-bar); background: transparent; }
+.foot { padding: var(--s4) var(--s6); color: var(--ink-2); font-size: 14px; border-top: 1px solid var(--line); }
+
+/* Buttons. One primary per view. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1.5px solid var(--ink); border-radius: var(--r-s); background: transparent; color: var(--ink); font-weight: 620; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--ground); }
+/* The lit fill is only 1.6 to 1 against white paper, so a lit button keeps the ink edge. */
+.btn-primary { background: var(--lit); border-color: var(--on-lit); color: var(--on-lit); }
+.btn-primary:hover { background: var(--lit-deep); }
+.btn-stop { border-color: var(--stop); color: var(--stop); }
+.btn-stop:hover { background: var(--stop); color: var(--paper); }
+.btn-small { min-height: 36px; padding: 0 var(--s3); font-size: 14px; }
+/* Just sent: it cannot be pressed again yet. A button that only reads busy can be. */
+.btn[data-blocked] { opacity: .6; pointer-events: none; }
+
+/* Fields */
+.field { display: grid; gap: var(--s2); }
+.field > label, .label { font-weight: 620; }
+.field .hint { color: var(--ink-2); font-size: 14px; }
+.input, .select { width: 100%; min-height: 44px; padding: 0 var(--s3); border: 1.5px solid var(--ink-2); border-radius: var(--r-s); background: var(--paper); color: var(--ink); }
+.input:hover, .select:hover { border-color: var(--ink); }
+.input[aria-invalid="true"] { border-color: var(--stop); }
+.join { display: flex; align-items: stretch; }
+.join .input { border-radius: var(--r-s) 0 0 var(--r-s); min-width: 0; }
+.join-narrow .input { width: 9ch; }
+.join .addon { display: flex; align-items: center; padding: 0 var(--s3); border: 1.5px solid var(--ink-2); border-left: 0; border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--ground); color: var(--ink-2); white-space: nowrap; }
+.problem { color: var(--stop); font-weight: 560; }
+.problem::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: var(--s2); background: var(--stop); transform: rotate(45deg); }
+.problem.warning { color: var(--ink); }
+.problem.warning::before { background: var(--lit); border: 1.5px solid var(--on-lit); }
+.notice { border-left: 6px solid var(--live); background: var(--ground); padding: var(--s3) var(--s4); border-radius: 0 var(--r-s) var(--r-s) 0; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.filters .input { width: 280px; }
+.filters .select { width: auto; }
+
+/* The plate: a site's sign. */
+.plate { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .12em; padding: var(--s3) var(--s4); border: 2px solid transparent; border-radius: var(--r-m); color: var(--on-lit); background: var(--lit); text-decoration: none; line-height: 1.15; overflow-wrap: anywhere; min-width: 0; }
+.plate-name { font-weight: 800; font-size: 24px; }
+.plate-domain { font-weight: 480; font-size: 16px; opacity: .78; }
+.plate[data-fit="1"] .plate-name { font-stretch: 112%; }
+.plate[data-fit="2"] .plate-name { font-stretch: 96%; }
+.plate[data-fit="3"] .plate-name { font-stretch: 78%; }
+.plate[data-fit="4"] .plate-name { font-stretch: 62%; }
+.plate[data-state="draft"] { background: transparent; color: var(--ink); border: 2px dashed var(--ink-2); }
+.plate[data-state="offline"] { color: var(--ink-2); border-color: var(--line); background: repeating-linear-gradient(135deg, var(--ground) 0 10px, var(--paper) 10px 20px); }
+a.plate:hover { border-color: var(--ink); border-style: solid; }
+.plate-hero { padding: var(--s6) var(--s6) var(--s5); display: grid; gap: var(--s4); }
+/* Only one element of a page may carry this name, so it is its own class. */
+.plate-named { view-transition-name: plate; }
+.plate-hero .plate-name { font-size: clamp(40px, 5.2vw, 96px); line-height: 1.05; letter-spacing: -0.02em; }
+.plate-hero .plate-domain { font-size: clamp(18px, 1.7vw, 30px); }
+.plate-hero[data-fit="3"] .plate-name { font-size: clamp(34px, 4.2vw, 76px); }
+.plate-hero[data-fit="4"] .plate-name { font-size: clamp(30px, 3.4vw, 60px); }
+.plate-foot { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: center; justify-content: space-between; }
+.plate .btn { border-color: currentColor; color: inherit; }
+.plate .btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.plate .btn-solid { background: var(--on-lit); border-color: var(--on-lit); color: var(--lit); }
+.plate .btn-solid:hover { background: #000; }
+
+/* State: a lamp and words. */
+.state { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 620; white-space: nowrap; }
+.lamp { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink-2); flex: none; }
+.state[data-state="live"] .lamp { background: var(--live); border-color: var(--live); }
+.state[data-state="offline"] .lamp { border-style: dotted; }
+.plate .state[data-state="live"] .lamp { background: var(--on-lit); border-color: var(--on-lit); box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-lit) 22%, transparent); }
+
+/* Pages */
+.page { padding: var(--s6); display: grid; gap: var(--s5); align-content: start; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s4); }
+.head p { color: var(--ink-2); }
+.split { display: grid; grid-template-columns: 360px minmax(0, 1fr); min-height: 100%; }
+.side { background: var(--ground); padding: var(--s5); display: grid; gap: var(--s4); align-content: start; border-right: 1px solid var(--line); }
+/* The page comes first in the document and second on the screen. */
+.split > .page { grid-column: 2; grid-row: 1; }
+.split > .side { grid-column: 1; grid-row: 1; }
+.side .plate { padding: var(--s2) var(--s3); }
+.side .plate-name { font-size: 18px; }
+.side .plate-domain { font-size: 14px; }
+.side a[aria-current="page"].plate { border-color: var(--ink); border-style: solid; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: var(--s7); align-items: start; }
+.part { display: grid; gap: var(--s4); align-content: start; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+
+/* The board: every site, one row each. */
+.board { display: grid; gap: var(--s2); }
+.site { display: grid; grid-template-columns: minmax(280px, 30%) minmax(160px, 1.1fr) minmax(150px, .8fr) minmax(150px, .9fr) minmax(200px, 1.2fr); gap: var(--s5); align-items: center; padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.site-title { font-weight: 620; overflow-wrap: anywhere; }
+.site-wait { color: var(--ink); }
+.site-wait b { background: var(--lit); color: var(--on-lit); padding: 1px 6px; border-radius: 4px; font-weight: 700; }
+
+/* Versions: a real sequence, newest first. The live one is lit like the plate. */
+.versions { display: grid; }
+.version { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--s4); align-items: center; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.version-n { font-size: 30px; line-height: 1; font-weight: 800; font-stretch: 75%; font-variant-numeric: tabular-nums; }
+.version-file { font-weight: 620; overflow-wrap: anywhere; }
+.version-meta { color: var(--ink-2); font-size: 14px; }
+.version[data-live] { background: var(--lit); color: var(--on-lit); border-radius: var(--r-m); border-bottom-color: transparent; view-transition-name: live-version; }
+.version[data-live] .version-meta { color: inherit; opacity: .8; }
+.version[data-live] .btn { border-color: var(--on-lit); color: var(--on-lit); }
+.version[data-live] .btn:hover { background: color-mix(in srgb, var(--on-lit) 12%, transparent); }
+.slot { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--s4); align-items: center; padding: var(--s4); border: 2px dashed var(--ink-2); border-radius: var(--r-m); }
+.slot .version-n { color: var(--ink-2); }
+.slot[data-over] { border-style: solid; border-color: var(--lit-deep); background: color-mix(in srgb, var(--lit) 18%, transparent); }
+.slot input[type="file"] { max-width: 100%; }
+.slot input[type="file"]::file-selector-button { font: inherit; font-weight: 620; min-height: 36px; margin-right: var(--s3); padding: 0 var(--s3); border: 1.5px solid var(--ink); border-radius: var(--r-s); background: transparent; color: var(--ink); cursor: pointer; }
+.copy { display: flex; gap: var(--s2); }
+.copy .input { font-size: 14px; }
+
+/* Logs and tables */
+.log { display: grid; }
+.log li { display: grid; gap: 2px; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.log-what { font-weight: 620; }
+.log-who { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-weight: 620; font-size: 14px; color: var(--ink-2); padding: var(--s2) var(--s4) var(--s2) 0; border-bottom: 2px solid var(--ink); white-space: nowrap; }
+.table td { padding: var(--s3) var(--s4) var(--s3) 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr > :last-child { padding-right: 0; }
+.day td { font-weight: 720; font-stretch: 108%; padding-top: var(--s5); border-bottom: 2px solid var(--ink); }
+.scroll { overflow-x: auto; }
+
+/* Forms that have something to show beside them */
+.form { display: grid; gap: var(--s5); max-width: 560px; align-content: start; }
+.beside { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: var(--s8); align-items: start; }
+.beside-show { position: sticky; top: var(--s6); display: grid; gap: var(--s4); }
+.beside-show > .slot { max-width: 640px; }
+
+/* Sign in: the portal's own address is the sign. */
+.door { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); }
+.door-sign { background: var(--lit); color: var(--on-lit); padding: var(--s7); display: flex; flex-direction: column; justify-content: space-between; gap: var(--s7); }
+.door-sign .plate-name { font-size: clamp(56px, 11vw, 230px); line-height: .92; font-weight: 800; letter-spacing: -0.03em; font-stretch: 100%; overflow-wrap: anywhere; display: block; }
+.door-sign .plate-domain { font-size: clamp(22px, 3vw, 60px); font-weight: 480; opacity: .8; display: block; margin-top: var(--s2); overflow-wrap: anywhere; }
+.door-sign[data-fit="3"] .plate-name, .door-sign[data-fit="4"] .plate-name { font-stretch: 70%; }
+.door-form { padding: var(--s7); display: grid; align-content: center; justify-items: start; }
+.door-form .form { width: 100%; max-width: 400px; }
+
+/* A plate that is opened grows into the plate of its page, and after publishing the lit row moves. The
+   at-rule that turns this on for a change of page is added to the stylesheet in src/ui/assets.ts. */
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+@media (max-width: 1500px) {
+  .site { grid-template-columns: minmax(260px, 36%) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s1) var(--s5); padding: var(--s3) 0; }
+  .site .plate { grid-row: 1 / span 2; align-self: center; }
+  .cols { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+}
+@media (max-width: 1100px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .split > .page { grid-column: 1; }
+  .split > .side { display: none; }
+  .cols, .beside { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  .beside-show { position: static; order: -1; }
+  .site { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s4); }
+  .site .plate { grid-row: auto; grid-column: 1 / -1; }
+  .site-wait:empty { display: none; }
+}
+@media (max-width: 900px) {
+  .bar { gap: var(--s4); padding: 0 var(--s4); }
+  .bar nav a { padding-inline: var(--s3); }
+  .bar-end .who { display: none; }
+}
+@media (max-width: 720px) {
+  .bar { flex-wrap: wrap; gap: 0 var(--s4); padding: var(--s2) var(--s4) 0; }
+  .bar nav { order: 3; width: 100%; overflow-x: auto; margin: 0 calc(-1 * var(--s2)); }
+  .bar nav a { padding: var(--s2) var(--s2) var(--s1); }
+  .bar-end { padding-bottom: var(--s2); }
+  .page { padding: var(--s5) var(--s4); }
+  .foot { padding: var(--s4); }
+  .plate-hero { padding: var(--s5) var(--s4); }
+  .version, .slot { grid-template-columns: 44px minmax(0, 1fr); }
+  .version .actions, .slot .actions { grid-column: 1 / -1; }
+  .version-n { font-size: 24px; }
+  .filters .input { width: 100%; }
+  .site { grid-template-columns: minmax(0, 1fr); }
+  .door { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .door-sign { padding: var(--s6) var(--s4); }
+  .door-form { padding: var(--s6) var(--s4); align-content: start; }
+  .table thead { display: none; }
+  .table tr { display: grid; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+  .table td { border: 0; padding: 2px 0; }
+  .day td { padding-top: var(--s4); }
+}
+
+/* Added after the first look at the mock pages */
+.form > .btn { justify-self: start; }
+.door-form .form > .btn { justify-self: stretch; }
+.with-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: var(--s7); align-items: start; }
+.check { appearance: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--ink-2); border-radius: 5px; background: var(--paper); display: inline-grid; place-content: center; cursor: pointer; vertical-align: middle; }
+.check:checked { background: var(--lit); border-color: var(--on-lit); }
+.check:checked::after { content: ""; width: 11px; height: 6px; border: solid var(--on-lit); border-width: 0 0 2.5px 2.5px; transform: translateY(-1px) rotate(-45deg); }
+.check:disabled { opacity: .5; cursor: default; }
+@media (max-width: 1200px) { .with-side { grid-template-columns: minmax(0, 1fr); gap: var(--s6); } }
+
+/* The other pages, in the same vocabulary. */
+.input::placeholder { color: var(--ink-2); opacity: 1; }
+/* The link colour hardly shows on the dark bar. */
+.bar :focus-visible { outline-color: var(--lit); }
+.plate-words { font: inherit; }
+.plate-hero .t-part { overflow-wrap: anywhere; }
+.door { grid-row: 1 / -1; }
+.stack { display: grid; gap: var(--s2); align-content: start; }
+.ticks { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
+.tick { display: inline-flex; align-items: center; gap: var(--s2); cursor: pointer; }
+.tick .check { flex: none; }
+.form .field .slot { grid-template-columns: 64px minmax(0, 1fr); }
+.slot .field { gap: var(--s2); min-width: 0; }
+.slot input[type="file"] { width: 100%; min-width: 0; }
+.message { max-width: 34ch; font-weight: 480; font-stretch: 100%; overflow-wrap: anywhere; }
+.empty { justify-self: start; max-width: 100%; }
+.notice { display: grid; gap: var(--s2); justify-items: start; }
+.notice .copy { justify-self: stretch; min-width: 0; }
+.copy .input { flex: 1; min-width: 0; }
+.table time { white-space: nowrap; }
+/* A cell is as wide as its words, so an address is not cut in the middle to fit, up to a width. */
+.table td { overflow-wrap: break-word; }
+.long { display: inline-block; vertical-align: middle; overflow-wrap: anywhere; }
+@media (min-width: 721px) { .long { width: max-content; max-width: 30ch; } }
+/* A row's two checks are one line, and so are its two buttons. */
+@media (min-width: 721px) { .table .ticks, .table .actions { flex-wrap: nowrap; } }
+.site > * { min-width: 0; }
+.head > div { min-width: 0; }
+.head h1 { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .table tr.day { padding-bottom: 0; }
+  .table td:empty { display: none; }
+  .form .field .slot { grid-template-columns: 44px minmax(0, 1fr); }
+}
+/* A long word, such as an address or a file name, wraps where it stands and never widens the page. */
+.page { overflow-wrap: anywhere; }
+.page, .part, .stack, .form, .side, .notice, .board, .versions, .log { grid-template-columns: minmax(0, 1fr); }
+/* A sample of a part, inside a page. */
+.part .door { min-height: 0; grid-row: auto; }
+.part .side { border: 1px solid var(--line); max-width: 360px; }

@@ -1,9 +1,9 @@
 import { logActivity, maxUploadBytes } from "../db";
 import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { formatBytes, parseLimitMb } from "../rules/upload";
-import { unreadableFormPage } from "../views/messages";
-import { settingsView } from "../views/settings";
+import { unreadableFormPage } from "../ui/messages";
 import { change, redirect, text, type Context } from "./context";
+import { settingsView } from "./pages";
 
 export const settings = ({ app, user }: Context) => settingsView(200, app, user!);
 

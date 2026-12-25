@@ -1,7 +1,7 @@
 import { write, type User } from "../db";
 import { can, type Action } from "../rules/permissions";
 import type { App } from "../server";
-import { refusedPage } from "../views/messages";
+import { refusedPage } from "../ui/messages";
 import { readSession } from "./session";
 
 export type Context = {

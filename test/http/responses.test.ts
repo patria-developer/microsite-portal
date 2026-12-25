@@ -38,7 +38,7 @@ test("every admin response carries the headers, whatever its status", async () =
       "same-origin",
       "nosniff",
       "same-origin",
-      css ? "no-cache" : "no-store",
+      css ? "max-age=10, stale-while-revalidate=604800" : "no-store",
     ]);
   }
 });

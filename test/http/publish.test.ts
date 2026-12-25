@@ -22,7 +22,7 @@ test("publish switches the live version, restore goes back, and the buttons say 
   const page = await getPage(p, `/sites/${site.id}`);
   expect(page.match(/>Restore</g)).toHaveLength(1);
   expect(page.match(/>Publish</g)).toHaveLength(1);
-  expect(page).toContain("Live v3");
+  expect(page).toContain("Live, version 3");
 
   const firstPublished = one<{ at: number }>(p, "SELECT published_at AS at FROM versions WHERE id = ?", site.v1).at;
   await publish(p, site, site.v1);

@@ -56,7 +56,9 @@ test("refusals keep the typed email and change nothing", async () => {
 test("the list filters by email", async () => {
   await post("/team", { email: "findme@example.test", password: "0123456789" });
   const page = await getPage(p, "/team?q=FINDME");
-  expect(page).toContain("findme@example.test");
-  expect(page).not.toContain(p.owner.email);
+  // Inside the table: the bar shows the owner's own address.
+  const table = page.slice(page.indexOf("<table"), page.indexOf("</table>"));
+  expect(table).toContain("findme@example.test");
+  expect(table).not.toContain(p.owner.email);
   expect(await getPage(p, "/team?q=zzz")).toContain("Nothing matches this filter.");
 });

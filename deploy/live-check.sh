@@ -154,7 +154,7 @@ upload() { # PERSON FILE
 }
 version_id() { # NUMBER: read from the site page, as the owner
   as owner "/sites/$SITE_ID"
-  tr -d '\n' <"$T/body" | sed 's/<tr>/\n/g' | grep -F "<td>v$1</td>" | grep -o 'versions/[0-9]*/' | head -1 | tr -dc '0-9'
+  tr -d '\n' <"$T/body" | sed 's/<li /\n/g' | grep -E "^class=\"version\"[^>]*><div class=\"version-n\">v$1<" | grep -o 'versions/[0-9]*/' | head -1 | tr -dc '0-9'
 }
 publish() { # PERSON NUMBER
   local vid
@@ -204,6 +204,20 @@ s_signin_page() {
   expect 200 "sign-in page with certificate check" && says 'name="password"'
 }
 step "1 sign-in page loads over HTTPS, certificate verifies against the local root" s_signin_page
+
+# PATH TYPE: one file of the pages, as the browser asks for it.
+asset() {
+  req "$P$1"
+  expect 200 "$1" || return 1
+  grep -qi "^content-type: $2" "$T/headers" || {
+    WHY="$1 has the wrong type: $(grep -i '^content-type' "$T/headers")"
+    return 1
+  }
+}
+s_assets() {
+  asset /assets/app.css text/css && asset /assets/app.js text/javascript && asset /assets/archivo-latin.woff2 font/woff2
+}
+step "1b the sign-in page's stylesheet, script and a font load over HTTPS with the right types" s_assets
 
 s_create() {
   sign_in owner "$OWNER" "$OWNER_PW" && create_site && gone "site address before publishing"
@@ -265,9 +279,11 @@ s_refused() {
   upload viewer "$T/v2.html"
   expect 403 "member without permission uploads" && says "You need the prepare permission" || return 1
   serves "$T/v1.html" "after the refused requests" || return 1
-  as owner "/sites/$SITE_ID"
-  says "<td>v3</td>" || return 1
-  ! grep -qF "<td>v4</td>" "$T/body" || {
+  [ -n "$(version_id 3)" ] || {
+    WHY="the preparer's upload is not listed as v3"
+    return 1
+  }
+  [ -z "$(version_id 4)" ] || {
     WHY="the refused upload added a version"
     return 1
   }

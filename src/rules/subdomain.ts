@@ -1,4 +1,5 @@
 import { ADMIN_LABEL, LABEL_CHARACTERS, MAX_LABEL_LENGTH, PUNYCODE_PREFIX } from "./hosts";
+import { checkTitle } from "./title";
 
 export const RESERVED_NAMES: readonly string[] = ["www", "admin", "mail", "api", ADMIN_LABEL];
 
@@ -35,4 +36,10 @@ export function suggestSubdomainName(text: string, isTaken: (name: string) => bo
     name = trimHyphens(base.slice(0, MAX_LABEL_LENGTH - suffix.length)) + suffix;
   }
   return name;
+}
+
+/** The name a site gets when the name field is left empty. A title that is refused does not name anything. */
+export function nameFromTitle(title: string, isTaken: (name: string) => boolean): string {
+  const check = checkTitle(title);
+  return suggestSubdomainName(check.ok ? check.title : "", isTaken);
 }

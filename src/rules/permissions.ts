@@ -51,3 +51,19 @@ export function refusalMessage(action: Action): string {
   const permission = need === "either" ? "the prepare or the publish" : need === "prepare" || need === "publish" ? `the ${need}` : null;
   return permission ? `You need ${permission} permission to do this. Ask the portal owner.` : "Only the portal owner can do this.";
 }
+
+/** What a person may do, in the words of the team and account pages. */
+export const PERMISSION_WORDS = {
+  owner: "Owner, all permissions",
+  prepare: "Prepare: upload and preview",
+  publish: "Publish: preview, publish and restore",
+  none: "You have no permission to prepare or publish. Ask the portal owner.",
+} as const;
+
+export function permissionLines(actor: NonNullable<Actor>): string[] {
+  if (actor.role === "owner") return [PERMISSION_WORDS.owner];
+  const lines: string[] = [];
+  if (actor.canPrepare) lines.push(PERMISSION_WORDS.prepare);
+  if (actor.canPublish) lines.push(PERMISSION_WORDS.publish);
+  return lines.length ? lines : [PERMISSION_WORDS.none];
+}

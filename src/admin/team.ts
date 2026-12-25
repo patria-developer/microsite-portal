@@ -1,9 +1,9 @@
 import { findUser, findUserByEmail, logActivity, nowSeconds, type User } from "../db";
 import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { checkEmail, checkPassword } from "../rules/account";
-import { notFoundPage, unreadableFormPage } from "../views/messages";
-import { teamView } from "../views/team";
+import { notFoundPage, unreadableFormPage } from "../ui/messages";
 import { change, redirect, text, type Context } from "./context";
+import { teamView } from "./pages";
 
 export const teamList = ({ app, url, user }: Context) => teamView(200, app, user!, { q: url.searchParams.get("q") ?? "" });
 

@@ -32,7 +32,7 @@ test("a new site is online, unpublished, with a draft v1", async () => {
   expect((await p.site("first", "/")).status).toBe(404);
   expect(logOf(site.id)).toEqual(["site-created"]);
   const page = await getPage(p, `/sites/${site.id}`);
-  for (const want of ["https://first.example.test/", "Not published", ">Draft<", ">Publish<", "UTC"]) expect(page).toContain(want);
+  for (const want of ['<span class="plate-name">first</span><span class="plate-domain">.example.test</span>', "Not published", "Draft, ", ">Publish<", "UTC"]) expect(page).toContain(want);
 });
 
 test("an empty name uses the suggestion from the title", async () => {
@@ -71,7 +71,7 @@ test("the list filters and orders", async () => {
   const zebra = await liveSite(p, "zebra");
   const apple = await createSite(p, "apple");
   await act(p, `/sites/${apple.id}/offline`);
-  const names = async (query: string) => [...(await getPage(p, `/${query}`)).matchAll(/>(zebra|apple)\.example\.test</g)].map((m) => m[1]!);
+  const names = async (query: string) => [...(await getPage(p, `/${query}`)).matchAll(/<span class="plate-name">(zebra|apple)</g)].map((m) => m[1]!);
   expect(await names("?sort=name")).toEqual(["apple", "zebra"]);
   expect(await names("?q=ZEB")).toEqual(["zebra"]);
   expect(await names("?state=offline")).toEqual(["apple"]);
@@ -137,8 +137,11 @@ test("each version is labelled Live, Draft or Earlier", async () => {
   await publish(p, site, await addVersion(p, site, "v2"));
   await addVersion(p, site, "v3");
   const page = await getPage(p, `/sites/${site.id}`);
-  const badges = [...page.matchAll(/<tr><td>v(\d)<\/td>.*?<span class="badge [a-z]+">([^<]*)<\/span>/gs)].map((m) => `${m[1]} ${m[2]}`);
-  expect(badges).toEqual(["3 Draft", "2 Live", "1 Earlier"]);
+  // An earlier version is named by no word: its line starts with the size.
+  const states = [...page.matchAll(/<li class="version"[^>]*><div class="version-n">v(\d)<\/div>.*?<div class="version-meta">(Live|Draft|\d+)/gs)].map(
+    (m) => `${m[1]} ${/^\d/.test(m[2]!) ? "Earlier" : m[2]}`,
+  );
+  expect(states).toEqual(["3 Draft", "2 Live", "1 Earlier"]);
 });
 
 test("one bad row does not break the pages that list it", async () => {
@@ -157,7 +160,7 @@ test("one bad row does not break the pages that list it", async () => {
       if (path !== `/sites/${bad.id}`) expect(page).toContain("good-row");
       if (path !== "/activity") expect(page).toContain("Not published");
     }
-    expect(await getPage(own, "/?state=unpublished")).toContain("bad-row.example.test");
+    expect(await getPage(own, "/?state=unpublished")).toContain('<span class="plate-name">bad-row</span>');
     expect((await own.site("bad-row", "/")).status).toBe(404);
     expect((await own.site(good.name, "/")).status).toBe(200);
   } finally {

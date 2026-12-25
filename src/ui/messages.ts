@@ -1,10 +1,10 @@
 import type { User } from "../db";
 import { refusalMessage, type Action } from "../rules/permissions";
-import { html } from "./html";
-import { page } from "./layout";
+import { barOf } from "./bar";
+import { render } from "./render";
 
 export const messagePage = (status: number, user: User | null, title: string, message: string): Response =>
-  page(status, user, title, html`<p>${message}</p><p><a href="/">Back to the portal</a></p>`);
+  render(status, "message", { bar: user ? barOf(user) : null, title, message });
 
 export const refusedPage = (user: User, action: Action) => messagePage(403, user, "Not allowed", refusalMessage(action));
 export const notFoundPage = (user: User | null) => messagePage(404, user, "Not found", "This page does not exist.");

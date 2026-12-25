@@ -57,11 +57,11 @@ test("actions are shown in words; the filter still works by the stored code", as
   }
   for (const code of [">signed-in<", ">site-created<", ">published<"]) expect(log).not.toContain(code);
   const page = await getPage(p, `/sites/${site.id}`);
-  expect(page).toContain("<td>Created the site</td>");
+  expect(page).toContain('<span class="log-what">Created the site</span>');
   expect(page).not.toContain(">site-created<");
   expect(await getPage(p, "/activity?action=signed-in")).toContain("<td>Signed in</td>");
   const filtered = await getPage(p, "/activity?action=site-created");
-  expect(filtered).toContain('<option value="site-created" selected>');
+  expect(filtered).toContain('<option value="site-created" selected="">');
   expect(filtered).toContain("<td>Created the site</td>");
   expect(filtered).not.toContain("<td>Signed in</td>");
 });

@@ -16,13 +16,13 @@ import {
 import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { PREVIEW_LINK_HOURS, signPreviewToken } from "../rules/previewLink";
 import { siteState, versionState } from "../rules/state";
-import { checkSubdomainName, suggestSubdomainName } from "../rules/subdomain";
+import { checkSubdomainName, nameFromTitle } from "../rules/subdomain";
 import { checkTitle } from "../rules/title";
 import { checkUpload, tooLargeMessage } from "../rules/upload";
-import { notFoundPage, unreadableFormPage } from "../views/messages";
-import { deleteSiteView, newSiteView, siteListView, siteView } from "../views/sites";
+import { notFoundPage, unreadableFormPage } from "../ui/messages";
 import type { App } from "../server";
 import { change, redirect, text, type Context } from "./context";
+import { deleteSiteView, newSiteView, siteListView, siteView } from "./pages";
 
 const MAX_FILE_NAME = 200;
 
@@ -112,7 +112,7 @@ export async function createSite(ctx: Context): Promise<Response> {
     if (!title.ok) errors.title = title.message;
     const isTaken = (name: string) => isNameTaken(app.db, name);
     let name = "";
-    if (!wanted.trim()) name = suggestSubdomainName(title.ok ? title.title : "", isTaken);
+    if (!wanted.trim()) name = nameFromTitle(text(form, "title"), isTaken);
     else {
       const check = checkSubdomainName(wanted, isTaken);
       if (check.ok) name = check.name;

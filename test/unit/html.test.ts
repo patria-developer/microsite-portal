@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { html } from "../../src/views/html";
+import { html } from "../../src/http/html";
 
 test("every value is escaped, markup made by the tag is not", () => {
   const typed = `<a b="c" d='e'>&`;
