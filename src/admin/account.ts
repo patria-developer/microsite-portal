@@ -39,7 +39,18 @@ export function signOut({ app, sessionHash }: Context): Response {
   return redirect("/login", { "set-cookie": clearedCookie(app.config) });
 }
 
-export const accountPage = ({ url, user }: Context) => accountView(200, user!, undefined, url.searchParams.has("changed"));
+/** How long after a change the account page still says so. */
+const CHANGED_NOTICE_SECONDS = 60;
+
+export function accountPage({ app, url, user }: Context): Response {
+  // Anyone can open the address with "?changed=1", so the log says whether it is true.
+  const changed =
+    url.searchParams.has("changed") &&
+    app.db
+      .query("SELECT 1 FROM activity WHERE action = 'password-changed' AND detail = ? AND at >= ?")
+      .get(user!.email, nowSeconds() - CHANGED_NOTICE_SECONDS) !== null;
+  return accountView(200, user!, undefined, changed);
+}
 
 export async function changePassword(ctx: Context): Promise<Response> {
   const { app, req, user, sessionHash, address } = ctx;

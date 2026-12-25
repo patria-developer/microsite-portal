@@ -2,7 +2,7 @@
 
 How to put the Microsite Portal on your own server, keep it updated, and back it up.
 
-`bash deploy/live-check.sh` runs the commands for starting, updating, backing up, restoring and resetting a password against the local setup at the end of this guide, which uses certificates Caddy makes itself. Obtaining public certificates on a real server with a real domain has not been run yet; [progress.md](progress.md) lists it as the next step.
+`bash deploy/live-check.sh` runs the commands for starting, updating, backing up, restoring and resetting a password against the local setup at the end of this guide, which uses certificates Caddy makes itself. It adds its own project name and options that make it wait for each step. Obtaining public certificates on a real server with a real domain has not been run yet; [progress.md](progress.md) lists it as the next step.
 
 ## What you need
 
@@ -128,4 +128,4 @@ docker compose -f deploy/compose.yml -f deploy/compose.local.yml up -d --build
 
 Open `https://portal.localhost:4443`. Your browser will warn about the certificate, because it does not know Caddy's local authority. Sites are at `https://<name>.localhost:4443`. Stop it with the same two `-f` options and `down`.
 
-`bash deploy/live-check.sh` runs this setup by itself, goes through every step a team would take, and removes it again.
+`bash deploy/live-check.sh` runs this setup by itself. It signs in, creates a site, previews, publishes, restores, takes the site offline and deletes it, as an allowed and as a refused person, then backs up, wipes and restores, and removes everything again.

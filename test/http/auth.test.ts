@@ -73,6 +73,17 @@ test("a new password that breaks the length rule is refused; a good one is logge
   expect(all(p, "SELECT detail FROM activity WHERE action = 'password-changed' AND actor_email = ?", m.email)).toEqual([{ detail: m.email }]);
 });
 
+test("the changed sentence needs a change of this account in the last 60 seconds, not only the address", async () => {
+  const m = await p.addMember({ canPrepare: false, canPublish: false });
+  const other = await p.addMember({ canPrepare: false, canPublish: false });
+  const shown = async (who: { cookie: string }) => (await getPage(p, "/account?changed=1", who)).includes("Your password was changed.");
+  expect(await shown(m)).toBe(false);
+  expect((await change(m, m.password, "a new long password", "203.0.113.4")).status).toBe(303);
+  expect([await shown(m), await shown(other)]).toEqual([true, false]);
+  db(p, (d) => d.query("UPDATE activity SET at = at - 61 WHERE action = 'password-changed' AND detail = ?").run(m.email));
+  expect(await shown(m)).toBe(false);
+});
+
 const cli = async (email: string, password: string, dataDir = p.dataDir) => {
   const run = Bun.spawn([process.execPath, resolve(import.meta.dir, "../../src/cli.ts"), "set-password", email], {
     env: { ...process.env, DATA_DIR: dataDir, NEW_PASSWORD: password },

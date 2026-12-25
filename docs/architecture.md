@@ -13,13 +13,13 @@ visitor / team member
         v
   the portal (one Bun process, port 4400, not reachable from outside)
         |
-        +-- portal.db              SQLite: accounts, sites, versions, settings, activity
-        +-- sites/<site>/<n>.html  one file per version, never changed after it is written
+        +-- portal.db                           SQLite: accounts, sites, versions, settings, activity
+        +-- sites/<site id>/<version id>.html   one file per version, never changed after it is written
 ```
 
 Everything the portal keeps is in one data folder. That folder is the whole backup.
 
-The admin pages are HTML built on the server, with one stylesheet and no script in the browser. Every button is a form that posts and redirects, and filters are links.
+The admin pages are HTML built on the server, with one stylesheet and no script in the browser. Every change is a form that posts and redirects, except creating a preview link, which answers with the link. Filters are forms that put their values in the address.
 
 ## Addresses
 
@@ -35,13 +35,15 @@ The portal looks at the address of a request before anything else, and there are
 
 One wildcard DNS record, `*.<install domain>`, covers the admin area and every site. Before Caddy obtains a certificate for an address, it asks the portal whether that address is the admin area or an existing site. So nobody can make the server request certificates for made-up names.
 
+Two internal addresses, `/healthz` and `/internal/tls-allow`, are answered only for requests that did not come through Caddy. Everything Caddy forwards carries an `X-Forwarded-For` header, and a request with that header gets a 404 there, so neither can be reached from outside.
+
 ## Sites and previews
 
-- `/` and `/index.html` on a site's address serve the published version, when the site is online. In every other case (no such site, nothing published, taken offline) the answer is the same 404 page, so the three cannot be told apart from outside.
+- `/` and `/index.html` on a site's address serve the published version, when the site is online. In every other case (no such site, nothing published, taken offline) the answer is the same 404 page. A name without a site can still be told apart: it gets no certificate.
 - `/__preview/<token>` serves one version to whoever has the link. The token names the version and an end time, and is signed with a key kept in the database. It works for 24 hours, in every state of the site, and only on the address of the site the version belongs to.
 - Nothing else is served from a site's address, and a site response never reads or sets a cookie.
 
-Publishing and restoring are one database statement that changes which version is the published one. A visitor gets the old version until it commits and the new one after it, never a mix.
+Publishing and restoring happen in one transaction that switches which version is the published one. A visitor gets the old version until it commits and the new one after it, never a mix.
 
 ## Keeping sites away from the admin area
 
@@ -63,9 +65,9 @@ A site is HTML someone uploaded, scripts included. It runs on a sibling address 
 | `settings` | the upload size limit, and the key that signs preview links |
 | `activity` | who did what, when, on which site. Text copies, so the log stays readable after a member or a site is removed |
 
-Numbers given to sites and versions are never handed out twice. Otherwise an old preview link could open a new site's draft after a name is used again.
+Ids given to sites and versions are never handed out twice. Otherwise an old preview link could open a new site's draft after a name is used again.
 
-Every change reads the request first, then does everything in one transaction: check the rows it depends on, make the change, write the activity row. An upload writes its file inside that transaction, so there is never a version without a file or a file without a version.
+Every change reads the request first, then does everything in one transaction: check the rows it depends on, make the change, write the activity row. An upload writes its file inside that transaction, so a version never exists without its file being written. A crash or a failed removal can leave a file without a version; no address serves it.
 
 Database changes are numbered files in `src/migrations`, applied in order at start. A database newer than the code stops the start with a message.
 
@@ -79,7 +81,7 @@ Database changes are numbered files in `src/migrations`, applied in order at sta
 | publish, restore | no | no | no | yes | yes |
 | take a site offline or put it back, delete a site, manage the team, change settings | no | no | no | no | yes |
 
-`src/admin/routes.ts` lists every admin address with the permission it needs. The router checks that list before it calls anything, and the account is read again on every request, so a removed member or a changed permission counts from the next click. A change checks once more inside its transaction: someone who is removed or loses a permission while their upload is still arriving does not get it stored.
+`src/admin/routes.ts` lists every admin address with the permission it needs. The router checks that list before it calls anything, and the account is read again on every request, so a removed member or a changed permission counts from the next click. A change checks once more inside its transaction: someone who is removed, loses a permission or is signed out while their upload is still arriving does not get it stored.
 
 ## What an upload must be
 
@@ -93,21 +95,29 @@ Checked in this order; the first failure is reported with what to do about it:
 6. it decodes as UTF-8
 7. it contains `<!doctype html` or `<html`
 
+One exception to the order: a file more than 64 KB over the limit is refused for its size first, whatever its name, because the portal stops keeping it while it arrives.
+
 A site name is trimmed and lowercased, then must be 1 to 63 lowercase letters, digits and hyphens, without a hyphen at either end, not starting with `xn--`, not one of `www`, `admin`, `mail`, `api`, `portal`, and not in use.
 
 ## Limits
 
-None of these numbers is measured on real use yet. Each is a judgment, written down so it is not mistaken for a finding.
+Two of these limits are not ours: the length of a site name comes from DNS, and the certificates from Let's Encrypt. None of the others is measured on real use yet. Each of those is a judgment, written down so it is not mistaken for a finding.
 
 | Limit | Value | Past it |
 |---|---|---|
 | upload size | 5 MB at first; the owner can set 1 to 50 MB | a message that states the limit |
 | preview link | works for 24 hours | the "not valid or has expired" page |
+| "Your password was changed." | shown for 60 seconds after the change | the plain account page |
 | sign-in | stays for 30 days | sign in again |
-| failed sign-ins | 10 per address in 15 minutes | refused until the 15 minutes are over, also with the right password |
+| failed sign-ins | 10 per client IP address in 15 minutes | refused until the 15 minutes are over, also with the right password |
 | password | 10 to 200 characters | a message |
 | site name | 63 characters, the limit of DNS | a message |
 | title | 100 characters | a message |
+| email | 254 characters | a message |
+| file name kept with a version | 200 characters | the rest is cut; the name is only shown, never used as a path |
+| a form without a file | 64 KB | the "could not read this form" page |
+| request headers | 1 MiB, in Caddy and in the portal | refused |
+| any request body | 1 GiB | the connection is cut without a message |
 | new certificates | 50 per registered domain in 7 days, one more every 202 minutes; this is Let's Encrypt's limit | HTTPS for a new site waits. The portal does not count them |
 | versions per site, sites per install | no limit | the disk fills |
 

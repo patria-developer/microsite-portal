@@ -38,7 +38,7 @@ Sites are other people's HTML, scripts included, so they are kept away from the 
 
 | Folder | What it holds |
 |---|---|
-| `src/rules` | Every rule, as a function without side effects: names, uploads, preview links, permissions, hosts, states |
+| `src/rules` | The rules that need no state, as functions without side effects: names, titles, uploads, preview links, permissions, hosts, states |
 | `src/admin` | The admin area: the route table, sign-in, and what each form does |
 | `src/sites` | Serving published sites and previews |
 | `src/views` | The pages |

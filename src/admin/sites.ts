@@ -17,13 +17,13 @@ import { SMALL_FORM_BYTES, readForm } from "../http/form";
 import { PREVIEW_LINK_HOURS, signPreviewToken } from "../rules/previewLink";
 import { siteState, versionState } from "../rules/state";
 import { checkSubdomainName, suggestSubdomainName } from "../rules/subdomain";
+import { checkTitle } from "../rules/title";
 import { checkUpload, tooLargeMessage } from "../rules/upload";
 import { notFoundPage, unreadableFormPage } from "../views/messages";
 import { deleteSiteView, newSiteView, siteListView, siteView } from "../views/sites";
 import type { App } from "../server";
 import { change, redirect, text, type Context } from "./context";
 
-const MAX_TITLE = 100;
 const MAX_FILE_NAME = 200;
 
 export const siteList = ({ app, url, user }: Context) => siteListView(app, user!, url.searchParams);
@@ -105,24 +105,24 @@ export async function createSite(ctx: Context): Promise<Response> {
   const { form, upload, problem } = read;
   if (!form) return newSiteView(422, app, user!, { errors: { file: problem! } });
 
-  const title = text(form, "title").trim();
+  const title = checkTitle(text(form, "title"));
   const wanted = text(form, "name");
   return changeWithFile(ctx, (actor, undo) => {
     const errors: { title?: string; name?: string; file?: string } = {};
-    if (!title || [...title].length > MAX_TITLE) errors.title = `Enter a title of 1 to ${MAX_TITLE} characters.`;
+    if (!title.ok) errors.title = title.message;
     const isTaken = (name: string) => isNameTaken(app.db, name);
     let name = "";
-    if (!wanted.trim()) name = suggestSubdomainName(title, isTaken);
+    if (!wanted.trim()) name = suggestSubdomainName(title.ok ? title.title : "", isTaken);
     else {
       const check = checkSubdomainName(wanted, isTaken);
       if (check.ok) name = check.name;
       else errors.name = check.message;
     }
     if (problem) errors.file = problem;
-    if (Object.keys(errors).length) return newSiteView(422, app, actor, { title: text(form, "title"), name: wanted, errors });
+    if (Object.keys(errors).length || !title.ok) return newSiteView(422, app, actor, { title: text(form, "title"), name: wanted, errors });
 
     const id = Number(
-      app.db.query("INSERT INTO sites (name, title, status, created_at) VALUES (?, ?, 'online', ?)").run(name, title, nowSeconds())
+      app.db.query("INSERT INTO sites (name, title, status, created_at) VALUES (?, ?, 'online', ?)").run(name, title.title, nowSeconds())
         .lastInsertRowid,
     );
     insertVersion(app, { id }, upload!, actor.email, undo);

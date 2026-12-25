@@ -9,7 +9,7 @@ setDefaultTimeout(60_000);
 
 const ACTORS = ["anonymous", "none", "prepare", "publish", "both", "owner"] as const;
 type ActorName = (typeof ACTORS)[number];
-// The matrix of the brief, written out again on purpose: the test must not ask the code it tests.
+// The permission table of docs/architecture.md, written out again on purpose: the test must not ask the code it tests.
 const ALLOWED: Record<string, ActorName[]> = {
   "site.view": ["none", "prepare", "publish", "both", "owner"],
   "activity.view": ["none", "prepare", "publish", "both", "owner"],
@@ -34,8 +34,8 @@ const REFUSAL: Record<string, string> = {
   "settings.manage": "Only the portal owner can do this.",
 };
 
-// The route table of the brief, written out on purpose: the matrix below must not take an action from the code it tests.
-const BRIEF: Record<string, Action | "public"> = {
+// Each route with its action from docs/architecture.md, written out on purpose: the matrix below must not take an action from the code it tests.
+const TABLE: Record<string, Action | "public"> = {
   "GET /assets/app.css": "public",
   "GET /login": "public",
   "POST /login": "public",
@@ -62,9 +62,9 @@ const BRIEF: Record<string, Action | "public"> = {
   "POST /account/password": "account.password",
 };
 
-test("each route has the action in the brief", () => {
-  expect(Object.fromEntries(routes.map((r) => [`${r.method} ${r.pattern}`, r.action]))).toEqual(BRIEF);
-  expect(routes).toHaveLength(Object.keys(BRIEF).length);
+test("each route has the action in the permission table", () => {
+  expect(Object.fromEntries(routes.map((r) => [`${r.method} ${r.pattern}`, r.action]))).toEqual(TABLE);
+  expect(routes).toHaveLength(Object.keys(TABLE).length);
 });
 
 let p: Portal;
@@ -126,7 +126,7 @@ describe.each(routes.map((r) => [r.method, r.pattern, r] as const))("%s %s", (me
       ...("body" in sent ? { body: sent.body } : {}),
     });
 
-    const action = BRIEF[`${method} ${pattern}`]!;
+    const action = TABLE[`${method} ${pattern}`]!;
     if (action === "public") return expect(res.status).toBe(sent.status);
     if (!who) {
       expect([res.status, res.headers.get("location")]).toEqual([303, "/login"]);
@@ -161,6 +161,14 @@ test("the 405 page says what the address is for", async () => {
   expect(page).toContain("This address only receives a form from the portal.");
   expect(page).not.toContain("This page does not exist.");
   expect(page).toContain("Back to the portal");
+});
+
+test.each([["POST", "/activity"], ["DELETE", "/"]])("%s %s: the 405 page does not claim a form belongs there", async (method, path) => {
+  const res = await p.admin(path, { method, cookie: p.owner.cookie });
+  expect(res.status).toBe(405);
+  const page = await res.text();
+  expect(page).toContain("This address does not take this kind of request.");
+  expect(page).not.toContain("only receives a form");
 });
 
 test("a handler that throws gives the 500 page and changes nothing", async () => {

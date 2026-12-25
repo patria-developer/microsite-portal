@@ -407,8 +407,19 @@ s_backup() {
     WHY="the archive holds no database or no version file"
     return 1
   }
+  compose start app >/dev/null 2>&1 || {
+    WHY="compose start failed"
+    return 1
+  }
+  # "start" does not wait, and "up" would hide a "start" that does nothing: only ask until the app answers.
+  local i
+  for i in $(seq 1 30); do
+    serves "$T/v1.html" "after the backup" && return 0
+    sleep 1
+  done
+  return 1
 }
-step "10a stop the app cleanly and copy the data volume out" s_backup
+step "10a stop the app cleanly, copy the data volume out, start it again: the site is served" s_backup
 
 s_wipe() {
   # Never wipe without a copy to restore.

@@ -1,8 +1,8 @@
-// The account that sends a form may be removed or demoted while the body is still arriving.
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import * as database from "../../src/db";
+// The account that sends a form may be removed, demoted or signed out while the body is still arriving.
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { routes, type Route } from "../../src/admin/routes";
 import { startPortal, type Member, type Portal } from "./harness";
-import { act, createSite, form, html, snapshot } from "./helpers";
+import { act, createSite, db, form, freshName, html, snapshot } from "./helpers";
 
 setDefaultTimeout(60_000);
 let p: Portal;
@@ -11,20 +11,25 @@ beforeAll(async () => {
 });
 afterAll(() => p?.stop());
 
-/** Posts the form, holds the body open after the route's permission check, runs the change, then sends the rest. */
-async function held(path: string, who: Member, body: FormData, meanwhile: () => Promise<void>) {
+/**
+ * Posts the form and holds its body open. Once the router has let the request through to the
+ * handler, runs the change, sends the rest, and expects the handler to have stored nothing.
+ */
+async function held(route: Route, path: string, cookie: string, body: FormData, meanwhile: (sessionHash: string) => unknown) {
   const whole = new Response(body);
   const bytes = new Uint8Array(await whole.arrayBuffer());
   // Read from the body itself: the Response of a form names no content type in Bun.
   const boundary = new TextDecoder().decode(bytes.slice(2, bytes.indexOf(13)));
   const release = Promise.withResolvers<void>();
-  const entered = Promise.withResolvers<void>();
-  const real = database.maxUploadBytes;
-  // The upload handlers ask for the limit just before they read the body.
-  const spy = spyOn(database, "maxUploadBytes").mockImplementation((db) => {
-    entered.resolve();
-    return real(db);
-  });
+  let before: ReturnType<typeof snapshot> | undefined;
+  const real = route.handler;
+  route.handler = async (ctx) => {
+    route.handler = real;
+    await meanwhile(ctx.sessionHash!);
+    before = snapshot(p);
+    release.resolve();
+    return real(ctx);
+  };
   try {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -34,20 +39,17 @@ async function held(path: string, who: Member, body: FormData, meanwhile: () => 
         controller.close();
       },
     });
-    const sent = p.admin(path, { cookie: who.cookie, headers: { "content-type": `multipart/form-data; boundary=${boundary}` }, body: stream });
-    await entered.promise;
-    spy.mockRestore();
-    await meanwhile();
-    const before = snapshot(p);
-    release.resolve();
-    const res = await sent;
-    expect(snapshot(p)).toEqual(before);
+    const res = await p.admin(path, { cookie, headers: { "content-type": `multipart/form-data; boundary=${boundary}` }, body: stream });
+    expect(before).toBeDefined();
+    expect(snapshot(p)).toEqual(before!);
     return res;
   } finally {
-    spy.mockRestore();
+    route.handler = real;
     release.resolve();
   }
 }
+
+const file = { name: "a.html", body: html("late") };
 
 const removed = async (m: Member) => {
   expect((await act(p, `/team/${m.id}/remove`)).status).toBe(303);
@@ -57,22 +59,54 @@ const demoted = async (m: Member) => {
 };
 
 describe("removed or demoted during an upload body: nothing stored", () => {
-  const file = { name: "a.html", body: html("late") };
   const uploads = {
-    "create-site": async () => ({ path: "/sites", body: form({ title: "Late", name: "late" }, file) }),
-    "upload-version": async () => ({ path: `/sites/${(await createSite(p)).id}/versions`, body: form({}, file) }),
+    "create-site": async () => ({ pattern: "/sites", path: "/sites", body: form({ title: "Late", name: "late" }, file) }),
+    "upload-version": async () => ({ pattern: "/sites/:id/versions", path: `/sites/${(await createSite(p)).id}/versions`, body: form({}, file) }),
+  };
+  const send = async (kind: keyof typeof uploads, m: Member, meanwhile: (m: Member) => Promise<void>) => {
+    const { pattern, path, body } = await uploads[kind]();
+    const route = routes.find((r) => r.method === "POST" && r.pattern === pattern)!;
+    return held(route, path, m.cookie, body, () => meanwhile(m));
   };
   test.each(Object.keys(uploads) as (keyof typeof uploads)[])("%s, removed", async (kind) => {
     const m = await p.addMember({ canPrepare: true, canPublish: false });
-    const { path, body } = await uploads[kind]();
-    const res = await held(path, m, body, () => removed(m));
+    const res = await send(kind, m, removed);
     expect([res.status, res.headers.get("location")]).toEqual([303, "/login"]);
   });
   test.each(Object.keys(uploads) as (keyof typeof uploads)[])("%s, demoted", async (kind) => {
     const m = await p.addMember({ canPrepare: true, canPublish: false });
-    const { path, body } = await uploads[kind]();
-    const res = await held(path, m, body, () => demoted(m));
+    const res = await send(kind, m, demoted);
     expect(res.status).toBe(403);
     expect(await res.text()).toContain("You need the prepare permission to do this. Ask the portal owner.");
+  });
+});
+
+// From the route table, so that a new form is covered without anyone adding it here.
+describe("session ended while the body arrives: nothing stored", () => {
+  const changes = routes.filter((r) => r.method === "POST" && r.action !== "public");
+  test.each(changes.map((r) => [r.pattern, r] as const))("POST %s", async (pattern, route) => {
+    const site = await createSite(p);
+    const member = await p.addMember({ canPrepare: false, canPublish: false });
+    const path = pattern.replace(":id", String(site.id)).replace(":vid", String(site.v1)).replace(":uid", String(member.id));
+    // Every field of every form, each with a value its handler accepts, so that only the session stands in the way.
+    const body = form(
+      {
+        title: "Late",
+        name: freshName("late"),
+        email: `${freshName("late")}@example.test`,
+        password: "0123456789",
+        can_prepare: "1",
+        max_upload_mb: "6",
+        current_password: p.owner.password,
+        new_password: p.owner.password,
+      },
+      file,
+    );
+    // A session of its own: it is about to be ended.
+    const cookie = await p.signIn(p.owner.email, p.owner.password);
+    const res = await held(route, path, cookie, body, (sessionHash) => {
+      expect(db(p, (d) => d.query("DELETE FROM sessions WHERE token_hash = ?").run(sessionHash)).changes).toBe(1);
+    });
+    expect([res.status, res.headers.get("location")]).toEqual([303, "/login"]);
   });
 });

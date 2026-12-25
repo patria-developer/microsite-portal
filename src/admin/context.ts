@@ -1,7 +1,8 @@
-import { findUser, write, type User } from "../db";
+import { write, type User } from "../db";
 import { can, type Action } from "../rules/permissions";
 import type { App } from "../server";
 import { refusedPage } from "../views/messages";
+import { readSession } from "./session";
 
 export type Context = {
   app: App;
@@ -28,12 +29,12 @@ export function text(form: FormData, name: string): string {
 }
 
 /**
- * A signed-in person's change, in one transaction. The account is read again inside it:
- * it may have been removed or given fewer permissions while the request body arrived.
+ * A signed-in person's change, in one transaction. The session and account are read again inside it:
+ * either may have ended, or lost a permission, while the request body arrived.
  */
 export function change(ctx: Context, run: (actor: User) => Response): Response {
   return write(ctx.app.db, () => {
-    const actor = findUser(ctx.app.db, ctx.user!.id);
+    const actor = readSession(ctx.app, ctx.req)?.user;
     if (!actor) return redirect("/login");
     const action = ctx.action as Action;
     return can(actor, action) ? run(actor) : refusedPage(actor, action);

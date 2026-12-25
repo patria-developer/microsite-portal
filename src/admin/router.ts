@@ -47,7 +47,9 @@ async function dispatch(app: App, req: Request, url: URL, socketAddress: string)
   if (!matches.length) return notFoundPage(user);
   const match = matches.find((m) => m.route.method === method);
   if (!match) {
-    const response = messagePage(405, user, "Not allowed", "This address only receives a form from the portal.");
+    const opened = method === "GET" && matches.some((m) => m.route.method === "POST");
+    const why = opened ? "This address only receives a form from the portal." : "This address does not take this kind of request.";
+    const response = messagePage(405, user, "Not allowed", why);
     response.headers.set("allow", [...new Set(matches.map((m) => m.route.method))].join(", "));
     return response;
   }

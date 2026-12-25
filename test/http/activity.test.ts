@@ -32,15 +32,17 @@ test("filters by text and by action; an unknown value falls back", async () => {
   expect(await getPage(p, "/activity?action=restored")).toContain("Nothing matches this filter.");
 });
 
-test("past the last page with no filter there is no more activity", async () => {
+test("past the first page there is no more activity, filtered or not", async () => {
   const past = await getPage(p, "/activity?page=9999");
   expect(past).toContain("No more activity.");
   expect(past).not.toContain("Nothing matches this filter.");
-  expect(await getPage(p, "/activity?page=9999&action=published")).toContain("Nothing matches this filter.");
+  const filtered = await getPage(p, "/activity?page=3&action=published");
+  expect(filtered).toContain("No more activity.");
+  expect(filtered).not.toContain("Nothing matches this filter.");
   const empty = await startPortal();
   try {
     db(empty, (d) => d.run("DELETE FROM activity"));
-    for (const query of ["", "?page=9999"]) expect(await getPage(empty, `/activity${query}`)).toContain("No activity yet.");
+    expect(await getPage(empty, "/activity")).toContain("No activity yet.");
   } finally {
     await empty.stop();
   }

@@ -24,7 +24,7 @@ A team uploads one HTML file, previews it, publishes it, and it is live on a sub
 
 | Folder | What it holds |
 |---|---|
-| `src/rules` | Every rule as a pure function: no database, no files, no clock of its own |
+| `src/rules` | The rules as pure functions: no database, no files, no clock of their own |
 | `src/admin` | `routes.ts` is the one list of admin addresses, each with the permission it needs. The other files do the work of each form |
 | `src/sites` | Serving published sites and previews |
 | `src/views` | The pages, and `html.ts`, which escapes everything put into them |
@@ -43,14 +43,14 @@ You need Bun 1.4 or newer, and Docker for the live check (on Windows: Docker ins
 | `bun run typecheck` | The type check |
 | `bun run check` | Both. Run it after every change |
 | `bash deploy/live-check.sh` | Builds the Docker setup and drives the real pages through Caddy over HTTPS, as an allowed and as a refused person, then backs up, wipes and restores. Run it when you change `deploy/`, the request handler, or anything about addresses and cookies |
-| `bun src/cli.ts set-password <email>` | Sets a new password from `NEW_PASSWORD`, for an account that is locked out |
+| `bun src/cli.ts set-password <email>` | Sets a new password from `NEW_PASSWORD`, for someone who forgot theirs |
 
 ## Principles
 
 1. A site can never reach the admin area. Sites and previews are other people's HTML with scripts. They live on other addresses, never see the sign-in cookie, and every change must carry the portal's own origin.
-2. Permissions come from one place: the route table. The router checks it before any handler runs, and every change checks it again inside its transaction, because a request body can take long enough for a permission to be taken away. Handlers never write a check of their own. If unsure, refuse.
-3. Every rule has one home in `src/rules`. Import it; never write it a second time, also not in a page or a test helper.
-4. Visitors always get one whole version. Publishing is one database statement, and a version file never changes after it is written.
+2. Permissions come from one place: the route table. The router checks it before any handler runs, and every change checks it again inside its transaction, because a request body can take long enough for a permission to be taken away or a session to be ended. Handlers never write a check of their own. If unsure, refuse.
+3. Every rule has one home. The ones that need no state are pure functions in `src/rules`; the settings are in `src/config.ts`, and the count of failed sign-ins in `src/admin/signInLimit.ts`. Import a rule; never write it a second time, also not in a page or a test helper.
+4. Visitors always get one whole version. Publishing is one transaction that switches which version is the published one, and a version file never changes after it is written.
 5. A change either happens completely or not at all: read the request first, then do everything in one synchronous transaction. Never `await` inside one.
 6. Unknown fails closed and says so: an unknown role may do nothing, an unknown address is a 404, a bad file is refused with a message that says how to fix it.
 7. Words on screen are part of the product. Every message is true on every path that shows it, and everything a person typed is escaped.

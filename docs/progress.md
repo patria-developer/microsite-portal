@@ -8,9 +8,9 @@ Which parts of [spec.md](spec.md) exist, and what comes next. The numbers are th
 |---|---|---|
 | 1. Install on a VPS with Docker, one wildcard DNS record | The Docker setup with Caddy, and the install guide | `bash deploy/live-check.sh` builds it and runs it on one machine with local certificates. Not yet run on a real server with a real domain |
 | 2. Upload one HTML file, preview, publish with HTTPS, without the Market | Yes, on built-in subdomains. "Another domain the buyer owns" is not built | `test/http`, and the live check over HTTPS |
-| 4. New version, publish with the right permission, restore; preview links; owner-only actions; activity log | Yes, except "buy and install Market packages", which waits for the Market | `test/http/roles.test.ts` runs every admin address as each of the six kinds of person |
+| 4. New version, publish with the right permission, restore; preview links; owner-only actions; activity log | Yes, except managing other domains, and buying and installing Market packages | `test/http/roles.test.ts` runs every admin address as each of the six kinds of person. `test/http/publish.test.ts`, `test/http/activity.test.ts` and `test/attack/preview.test.ts` cover publishing and restoring, the log, and preview links |
 | 5. A broken or oversized file gets a message and the live version is untouched; the limit can be changed in the settings | The HTML half. The Market half waits for the Market | `test/http/upload.test.ts`, `test/attack/upload.test.ts` |
-| 7. Publish on a built-in subdomain with HTTPS and no further DNS step; reserved and bad names refused; a deleted name can be used again; an offline site stops being served | Yes | `test/attack/subdomain.test.ts`, `test/http/sites.test.ts`, and the live check |
+| 7. Publish on a built-in subdomain with HTTPS and no further DNS step; reserved and bad names refused; a deleted name can be used again; an offline site stops being served | Yes | `test/attack/subdomain.test.ts` for names, `test/hard/http.test.ts` for a deleted name used again, `test/http/serve.test.ts` for an offline site, and the live check |
 
 ## Not built
 
