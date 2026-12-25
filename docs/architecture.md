@@ -1,0 +1,119 @@
+# Architecture
+
+How the portal is put together: which address does what, what is stored, who may do what, the limits, and where the guarantees end. [spec.md](spec.md) says what the product is; this says how the part that exists works.
+
+## The pieces
+
+```text
+visitor / team member
+        |
+        v
+  Caddy (ports 80, 443)      obtains a certificate per address, the first time it is opened
+        |
+        v
+  the portal (one Bun process, port 4400, not reachable from outside)
+        |
+        +-- portal.db              SQLite: accounts, sites, versions, settings, activity
+        +-- sites/<site>/<n>.html  one file per version, never changed after it is written
+```
+
+Everything the portal keeps is in one data folder. That folder is the whole backup.
+
+## Addresses
+
+The portal looks at the address of a request before anything else, and there are only three kinds:
+
+| Address | What answers |
+|---|---|
+| `portal.<install domain>` | the admin area |
+| `<name>.<install domain>`, one label of lowercase letters, digits and hyphens | the site with that name |
+| anything else | a plain 404 |
+
+`portal` is a reserved site name, so the admin area can never collide with a site. Someone who already uses `portal.<domain>` for something else installs under a deeper domain, such as `sites.<domain>`.
+
+One wildcard DNS record, `*.<install domain>`, covers the admin area and every site. Before Caddy obtains a certificate for an address, it asks the portal whether that address is the admin area or an existing site. So nobody can make the server request certificates for made-up names.
+
+## Sites and previews
+
+- `/` and `/index.html` on a site's address serve the published version, when the site is online. In every other case (no such site, nothing published, taken offline) the answer is the same 404 page, so the three cannot be told apart from outside.
+- `/__preview/<token>` serves one version to whoever has the link. The token names the version and an end time, and is signed with a key kept in the database. It works for 24 hours, in every state of the site, and only on the address of the site the version belongs to.
+- Nothing else is served from a site's address, and a site response never reads or sets a cookie.
+
+Publishing and restoring are one database statement that changes which version is the published one. A visitor gets the old version until it commits and the new one after it, never a mix.
+
+## Keeping sites away from the admin area
+
+A site is HTML someone uploaded, scripts included. It runs on a sibling address of the admin area, and browsers treat sibling addresses as the same site: a script on `festival.<domain>` can send a request to `portal.<domain>` and the browser attaches the sign-in cookie. These rules are what keep that harmless:
+
+1. **Every change must come from the portal's own pages.** A request that is not GET or HEAD must carry an `Origin` header equal to the admin address, or it is refused before anything else is looked at. This includes sign-in and sign-out. GET and HEAD never change anything.
+2. **The sign-in cookie belongs to the admin address only.** Its name starts with `__Host-`, so a site cannot read it and cannot plant its own in its place.
+3. **Admin pages cannot be embedded or loaded by another address**, and they run no inline script or style.
+4. **A site's script can still flood the browser with cookies for the whole domain.** The portal accepts large request headers so this cannot lock anyone out; at worst the person signs in again.
+
+## Data
+
+| Table | Holds |
+|---|---|
+| `users` | email, password hash, role (`owner` or `member`), the two permissions. Exactly one owner |
+| `sessions` | a hash of each sign-in token, and when it ends |
+| `sites` | name, title, online or offline, which version is published |
+| `versions` | per site: number, file name as uploaded, size, hash, who uploaded it, when it first went live |
+| `settings` | the upload size limit, and the key that signs preview links |
+| `activity` | who did what, when, on which site. Text copies, so the log stays readable after a member or a site is removed |
+
+Numbers given to sites and versions are never handed out twice. Otherwise an old preview link could open a new site's draft after a name is used again.
+
+Every change reads the request first, then does everything in one transaction: check the rows it depends on, make the change, write the activity row. An upload writes its file inside that transaction, so there is never a version without a file or a file without a version.
+
+Database changes are numbered files in `src/migrations`, applied in order at start. A database newer than the code stops the start with a message.
+
+## Who may do what
+
+| | not signed in | member, no permission | prepare | publish | owner |
+|---|---|---|---|---|---|
+| see sites and the activity log, change own password | no | yes | yes | yes | yes |
+| create a site, upload a version | no | no | yes | no | yes |
+| create a preview link | no | no | yes | yes | yes |
+| publish, restore | no | no | no | yes | yes |
+| take a site offline or put it back, delete a site, manage the team, change settings | no | no | no | no | yes |
+
+`src/admin/routes.ts` lists every admin address with the permission it needs. The router checks that list before it calls anything, and the account is read again on every request, so a removed member or a changed permission counts from the next click.
+
+## What an upload must be
+
+Checked in this order; the first failure is reported with what to do about it:
+
+1. one file was chosen
+2. its name ends in `.html` or `.htm`
+3. it is not empty
+4. it is within the size limit
+5. it is not UTF-16 and holds no NUL byte
+6. it decodes as UTF-8
+7. it contains `<!doctype html` or `<html`
+
+A site name is trimmed and lowercased, then must be 1 to 63 lowercase letters, digits and hyphens, without a hyphen at either end, not starting with `xn--`, not one of `www`, `admin`, `mail`, `api`, `portal`, and not in use.
+
+## Limits
+
+None of these numbers is measured on real use yet. Each is a judgment, written down so it is not mistaken for a finding.
+
+| Limit | Value | Past it |
+|---|---|---|
+| upload size | 5 MB at first; the owner can set 1 to 50 MB | a message that states the limit |
+| preview link | works for 24 hours | the "not valid or has expired" page |
+| sign-in | stays for 30 days | sign in again |
+| failed sign-ins | 10 per address in 15 minutes | refused until the 15 minutes are over, also with the right password |
+| password | 10 to 200 characters | a message |
+| site name | 63 characters, the limit of DNS | a message |
+| title | 100 characters | a message |
+| new certificates | 50 per registered domain in 7 days, one more every 202 minutes; this is Let's Encrypt's limit | HTTPS for a new site waits. The portal does not count them |
+| versions per site, sites per install | no limit | the disk fills |
+
+## Where the guarantees end
+
+- **The portal does not judge the HTML.** A stored version is UTF-8 text within the size limit that calls itself HTML. Whether it is well formed, harmless or honest is not checked. It is served as it is.
+- **Site names are not secret.** The first visit to an address, a preview included, has a certificate issued for it, and certificates are listed in public logs.
+- **A preview runs on the site's own address.** A draft's script can read and write what the live page stored in that viewer's browser. It cannot reach the portal. Sites that keep accounts or private data in the browser are outside what this product is for.
+- **A preview link cannot be withdrawn.** It ends after 24 hours, or when its site is deleted. Someone with only the prepare permission can show a draft to anyone they send the link to.
+- **The portal sends no email.** A member who forgets a password is removed and added again by the owner. The owner gets a new password through a command on the server; [install.md](install.md) shows it.
+- **Failed sign-ins are counted in memory.** A restart clears the count.
